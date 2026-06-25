@@ -1,0 +1,2891 @@
+import React, { useState, useEffect } from 'react';
+import {
+  BookOpen, Calendar, CheckSquare, Heart, HelpCircle, Image,
+  List, Moon, Plus, Sparkles, Smile, Trash2,
+  User, ChevronLeft, ChevronRight, Folder, Edit2,
+  Search, Check, Volume2, Save, Undo, FileText,
+  ExternalLink, ArrowUp, ArrowDown, BookMarked, Eye, AlertCircle, FilePlus, BarChart3,
+  Paperclip, Mic, X, Copy, Share2, Link2, RefreshCw, Lightbulb, Tag, Star
+} from 'lucide-react';
+
+export default function App() {
+  // --- ESTADOS DO SISTEMA E NAVEGAÇÃO
+  const [currentView, setCurrentView] = useState('dashboard');
+  const [toast, setToast] = useState(null);
+  const [activeModal, setActiveModal] = useState(null);
+
+  const showToast = (message) => {
+    setToast(message);
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const getTodayDateString = () => "2026-06-24";
+  const todayFormatted = "24/06/2026";
+
+  // --- PERSISTÊNCIA E INICIALIZAÇÃO DE ESTADOS
+
+  // 1. METAS
+  const [metas, setMetas] = useState(() => {
+    const saved = localStorage.getItem('planner_metas');
+    return saved ? JSON.parse(saved) : {
+      planos: "Neste ano quero: aprender uma nova competência criativa e criar mais conteúdos em formato de vídeo.",
+      limites: "Neste ano não quero: acumular trabalho nos fins de semana ou usar ecrãs depois das 22h.",
+      prioridades: "Neste ano preciso: dar aulas dinâmicas e cativantes, além de cuidar muito bem da minha saúde física e mental.",
+      desejos: "Neste ano quero vivenciar o prazer de: viajar para a praia a meio do ano e passar tardes calmas a ler um bom livro."
+    };
+  });
+
+  // 2. HÁBITOS
+  const [habitos, setHabitos] = useState(() => {
+    const saved = localStorage.getItem('planner_habitos');
+    return saved ? JSON.parse(saved) : [
+      { id: '1', nome: 'Fiz caminhada', log: { '2026-06-21': true, '2026-06-22': true, '2026-06-24': true }, cor: 'emerald', icone: '🏃‍♀️' },
+      { id: '2', nome: 'Comi uma fruta', log: { '2026-06-23': true }, cor: 'rose', icone: '🍎' },
+      { id: '3', nome: 'Evitei doces', log: {}, cor: 'amber', icone: '🥗' }
+    ];
+  });
+
+  const [habitosView, setHabitosView] = useState('tracker');
+  const [newHabitName, setNewHabitName] = useState('');
+  const [newHabitIcon, setNewHabitIcon] = useState('✨');
+  const [newHabitColor, setNewHabitColor] = useState('emerald');
+
+  // 3. SAÚDE - LINKS ÚTEIS
+  const [linksSaude, setLinksSaude] = useState(() => {
+    const saved = localStorage.getItem('planner_links_saude');
+    return saved ? JSON.parse(saved) : [
+      { id: '1', titulo: 'Playlist de Foco e Concentração no Spotify', url: 'https://open.spotify.com', data: '2026-06-20' },
+      { id: '2', titulo: 'Guia de Meditação Guiada para Reduzir a Ansiedade', url: 'https://youtube.com', data: '2026-06-22' }
+    ];
+  });
+
+  // 4. DIÁRIO
+  const [diario, setDiario] = useState(() => {
+    const saved = localStorage.getItem('planner_diario');
+    return saved ? JSON.parse(saved) : [
+      { id: '1', data: '2026-06-23', titulo: 'Um dia de muita criatividade', texto: 'Hoje senti-me extremamente inspirada para preparar os guiões do canal. Consegui ligar as ideias de IA ao conteúdo das aulas da próxima semana!' }
+    ];
+  });
+
+  const [selectedDiarioId, setSelectedDiarioId] = useState(null);
+  const [newDiarioTitle, setNewDiarioTitle] = useState('');
+  const [newDiarioText, setNewDiarioText] = useState('');
+  const [newDiarioDate, setNewDiarioDate] = useState('2026-06-24');
+
+  // --- MIGRAÇÃO DE CHAVES DAS AULAS (Otimizador de índices de horários)
+  const migrateKeys = (savedObj) => {
+    if (!savedObj) return null;
+    const migrated = {};
+    const horaToIdx = { '07:00': 0, '07:50': 1, '08:40': 2, '09:30': 3, '10:30': 4 };
+    Object.keys(savedObj).forEach(key => {
+      const parts = key.split('-');
+      if (parts.length >= 2) {
+        const lastPart = parts[parts.length - 1];
+        if (lastPart in horaToIdx) {
+          const idx = horaToIdx[lastPart];
+          parts[parts.length - 1] = idx;
+          const newKey = parts.join('-');
+          migrated[newKey] = savedObj[key];
+        } else {
+          migrated[key] = savedObj[key];
+        }
+      } else {
+        migrated[key] = savedObj[key];
+      }
+    });
+    return migrated;
+  };
+
+  // 5. AULAS DA SEMANA, HORÁRIOS & PERÍODOS
+  const [aulasHoras, setAulasHoras] = useState(() => {
+    const saved = localStorage.getItem('planner_aulas_horas');
+    return saved ? JSON.parse(saved) : {
+      'Segunda-0': '07:00', 'Segunda-1': '07:50', 'Segunda-2': '08:40', 'Segunda-3': '09:30', 'Segunda-4': '10:30',
+      'Terca-0': '07:00', 'Terca-1': '07:50', 'Terca-2': '08:40', 'Terca-3': '09:30', 'Terca-4': '10:30',
+      'Quarta-0': '07:00', 'Quarta-1': '07:50', 'Quarta-2': '08:40', 'Quarta-3': '09:30', 'Quarta-4': '10:30',
+      'Quinta-0': '07:00', 'Quinta-1': '07:50', 'Quinta-2': '08:40', 'Quinta-3': '09:30', 'Quinta-4': '10:30',
+      'Sexta-0': '07:00', 'Sexta-1': '07:50', 'Sexta-2': '08:40', 'Sexta-3': '09:30', 'Sexta-4': '10:30'
+    };
+  });
+
+  const [aulasTurmas, setAulasTurmas] = useState(() => {
+    const saved = localStorage.getItem('planner_aulas_turmas');
+    if (!saved) {
+      return {
+        'Segunda-0': '9° EFTI', 'Segunda-1': '9° 3', 'Segunda-2': '9° 2', 'Segunda-3': '1° 1', 'Segunda-4': '1° 2',
+        'Terca-0': '', 'Terca-1': '9° 2', 'Terca-2': '9° 3', 'Terca-3': '1° 1', 'Terca-4': '1° 1',
+        'Quarta-0': '1° 2', 'Quarta-1': '9° 3', 'Quarta-2': '9° EFTI', 'Quarta-3': '9° EFTI', 'Quarta-4': '9° 2',
+        'Quinta-0': '', 'Quinta-1': '1° 2', 'Quinta-2': '9° 2', 'Quinta-3': '9° 3', 'Quinta-4': '9° EFTI',
+        'Sexta-0': '9° 2', 'Sexta-1': '9° 3', 'Sexta-2': '9° EFTI', 'Sexta-3': '1° 1', 'Sexta-4': '1° 2'
+      };
+    }
+    const parsed = JSON.parse(saved);
+    const migrated = migrateKeys(parsed);
+    return migrated || parsed;
+  });
+
+  const [aulasTemas, setAulasTemas] = useState(() => {
+    const saved = localStorage.getItem('planner_aulas_temas');
+    if (!saved) return {};
+    const parsed = JSON.parse(saved);
+    const migrated = migrateKeys(parsed);
+    return migrated || parsed;
+  });
+
+  const [aulasDetalhes, setAulasDetalhes] = useState(() => {
+    const saved = localStorage.getItem('planner_aulas_detalhes');
+    if (!saved) return {};
+    const parsed = JSON.parse(saved);
+    const migrated = migrateKeys(parsed);
+    return migrated || parsed;
+  });
+
+  const [currentSemana, setCurrentSemana] = useState(1);
+  const [semanaStartDates, setSemanaStartDates] = useState(() => {
+    const saved = localStorage.getItem('planner_semana_start_dates');
+    return saved ? JSON.parse(saved) : {
+      1: "2026-06-22",
+      2: "2026-06-29",
+      3: "2026-07-06",
+      4: "2026-07-13"
+    };
+  });
+
+  const [semanaPeriodos, setSemanaPeriodos] = useState(() => {
+    const saved = localStorage.getItem('planner_semana_periodos');
+    return saved ? JSON.parse(saved) : {
+      1: "22/06/2026 a 27/06/2026",
+      2: "29/06/2026 a 04/07/2026",
+      3: "06/07/2026 a 11/07/2026",
+      4: "13/07/2026 a 18/07/2026"
+    };
+  });
+
+  const [calendarioObs, setCalendarioObs] = useState(() => {
+    const saved = localStorage.getItem('planner_calendario_obs');
+    return saved ? JSON.parse(saved) : {};
+  });
+
+  const [editingDetails, setEditingDetails] = useState(null);
+
+  // 6. AGENDA
+  const [agenda, setAgenda] = useState(() => {
+    const saved = localStorage.getItem('planner_agenda');
+    return saved ? JSON.parse(saved) : {
+      '2026-06-23': [{ id: 'a1', hora: '14:30', texto: 'Gravação do vídeo sobre IA no ensino' }],
+      '2026-06-25': [{ id: 'a2', hora: '09:00', texto: 'Reunião de professores de Português' }]
+    };
+  });
+
+  const [currentYear, setCurrentYear] = useState(2026);
+  const [currentMonth, setCurrentMonth] = useState(5); // Junho
+  const [selectedDate, setSelectedDate] = useState('2026-06-24');
+  const [newAgendaHora, setNewAgendaHora] = useState('14:00');
+  const [newAgendaTexto, setNewAgendaTexto] = useState('');
+
+  // 7. TAREFAS
+  const [tarefas, setTarefas] = useState(() => {
+    const saved = localStorage.getItem('planner_tarefas');
+    return saved ? JSON.parse(saved) : [
+      { id: '1', texto: 'Rever planos de aula de Gramática', concluida: false },
+      { id: '2', texto: 'Responder aos comentários do YouTube', concluida: false },
+      { id: '3', texto: 'Comprar cartolinas para o projeto do 9º ano', concluida: true }
+    ];
+  });
+
+  // 8. COMPRAS
+  const [compras, setCompras] = useState(() => {
+    const saved = localStorage.getItem('planner_compras');
+    return saved ? JSON.parse(saved) : {
+      'Supermercado': [
+        { id: 's1', texto: 'Leite de amêndoas', concluida: false },
+        { id: 's2', texto: 'Café premium', concluida: true }
+      ],
+      'Crianças': [{ id: 'cr1', texto: 'Caderno de desenho grande', concluida: false }],
+      'Rita/Daniel': [{ id: 'rd1', texto: 'Presente de aniversário da Rita', concluida: false }],
+      'Casa': [{ id: 'ca1', texto: 'Vela perfumada de lavanda', concluida: false }],
+      'Escola': [{ id: 'es1', texto: 'Canetas coloridas para o quadro', concluida: false }],
+      'Outros': [{ id: 'ou1', texto: 'Fita adesiva decorada', concluida: false }]
+    };
+  });
+
+  const [activeCompraCategory, setActiveCompraCategory] = useState('Supermercado');
+  const [comprasLayoutMode, setComprasLayoutMode] = useState('categoria');
+
+  // 9. RESENHAS E REPERTÓRIO
+  const [resenhas, setResenhas] = useState(() => {
+    const saved = localStorage.getItem('planner_resenhas');
+    return saved ? JSON.parse(saved) : {
+      leituras: [
+        {
+          id: '1',
+          titulo: 'Grande Sertão: Veredas',
+          autor: 'Guimarães Rosa',
+          formato: 'Livro físico',
+          fonte: 'Minha Biblioteca',
+          nota: '10',
+          anoPublicacao: '1956',
+          anoLeitura: '2026',
+          protagonistas: 'Riobaldo e Diadorim',
+          temaGeral: 'Amor, destino, o bem e o mal no sertão',
+          enredo: 'A travessia de Riobaldo pelas batalhas de bandos de jagunços e os seus sentimentos complexos por Diadorim.',
+          opiniao: 'Uma obra-prima absoluta. A linguagem reinventada por Rosa desafia e fascina em cada frase.',
+          paralelos: 'Conversa profundamente com as questões existential contemporâneas.',
+          ultimaFrase: 'O diabo não há! É o que eu digo, se fosse... Existe é homem humano. Travessia.'
+        }
+      ],
+      autores: [
+        { id: '1', nome: 'Guimarães Rosa', obras: ['Grande Sertão: Veredas', 'Sagarana'] },
+        { id: '2', nome: 'Machado de Assis', obras: ['Dom Casmurro', 'Memórias Póstumas de Brás Cubas'] }
+      ],
+      assistidos: [
+        { id: '1', titulo: 'O Clube dos Poetas Mortos', enredo: 'Professor de literatura inspira os seus alunos a olharem para o mundo de forma diferente.', avaliacao: '10', consideracoes: 'Incrível ver como a literatura liberta a criatividade deles. Serve de inspiração para as minhas próprias aulas!' }
+      ],
+      queroAssistir: [
+        { id: '1', titulo: 'O Começo da Vida (Documentário)', concluida: false },
+        { id: '2', titulo: 'Divertida-Mente 2', concluida: false }
+      ]
+    };
+  });
+
+  // --- 10. MÓDULO: MINHAS IDEIAS
+  const [ideias, setIdeias] = useState(() => {
+    const saved = localStorage.getItem('planner_ideias');
+    return saved ? JSON.parse(saved) : [
+      {
+        id: '1',
+        titulo: 'Projeto Podcast Escolar',
+        categoria: 'Aulas Dinâmicas',
+        status: 'Em Desenvolvimento',
+        descricao: 'Criar um podcast gravado pelos alunos do 9º ano analisando crônicas modernas. Foco em oralidade e dinamismo.',
+        dataCriacao: '2026-06-22',
+        favorito: true,
+        tags: 'Oralidade, Tecnologia'
+      },
+      {
+        id: '2',
+        titulo: 'Gamificação com Kahoot para Gramática',
+        categoria: 'Aulas Dinâmicas',
+        status: 'Pronto para Aplicar',
+        descricao: 'Quiz competitivo focado nas regras de regência verbal e nominal para fechar o semestre de maneira divertida.',
+        dataCriacao: '2026-06-24',
+        favorito: false,
+        tags: 'Gamificação, Gramática'
+      }
+    ];
+  });
+
+  const [newIdeiaTitulo, setNewIdeiaTitulo] = useState('');
+  const [newIdeiaCategoria, setNewIdeiaCategoria] = useState('Aulas Dinâmicas');
+  const [newIdeiaStatus, setNewIdeiaStatus] = useState('Rascunho');
+  const [newIdeiaDesc, setNewIdeiaDesc] = useState('');
+  const [newIdeiaTags, setNewIdeiaTags] = useState('');
+  const [ideiasFilterCategory, setIdeiasFilterCategory] = useState('Todas');
+
+  // --- SINCRONIZAÇÃO COMPLETA COM LOCAL STORAGE
+  useEffect(() => { localStorage.setItem('planner_metas', JSON.stringify(metas)); }, [metas]);
+  useEffect(() => { localStorage.setItem('planner_habitos', JSON.stringify(habitos)); }, [habitos]);
+  useEffect(() => { localStorage.setItem('planner_links_saude', JSON.stringify(linksSaude)); }, [linksSaude]);
+  useEffect(() => { localStorage.setItem('planner_diario', JSON.stringify(diario)); }, [diario]);
+  useEffect(() => { localStorage.setItem('planner_aulas_horas', JSON.stringify(aulasHoras)); }, [aulasHoras]);
+  useEffect(() => { localStorage.setItem('planner_aulas_turmas', JSON.stringify(aulasTurmas)); }, [aulasTurmas]);
+  useEffect(() => { localStorage.setItem('planner_aulas_temas', JSON.stringify(aulasTemas)); }, [aulasTemas]);
+  useEffect(() => { localStorage.setItem('planner_aulas_detalhes', JSON.stringify(aulasDetalhes)); }, [aulasDetalhes]);
+  useEffect(() => { localStorage.setItem('planner_semana_start_dates', JSON.stringify(semanaStartDates)); }, [semanaStartDates]);
+  useEffect(() => { localStorage.setItem('planner_semana_periodos', JSON.stringify(semanaPeriodos)); }, [semanaPeriodos]);
+  useEffect(() => { localStorage.setItem('planner_calendario_obs', JSON.stringify(calendarioObs)); }, [calendarioObs]);
+  useEffect(() => { localStorage.setItem('planner_agenda', JSON.stringify(agenda)); }, [agenda]);
+  useEffect(() => { localStorage.setItem('planner_tarefas', JSON.stringify(tarefas)); }, [tarefas]);
+  useEffect(() => { localStorage.setItem('planner_compras', JSON.stringify(compras)); }, [compras]);
+  useEffect(() => { localStorage.setItem('planner_resenhas', JSON.stringify(resenhas)); }, [resenhas]);
+  useEffect(() => { localStorage.setItem('planner_ideias', JSON.stringify(ideias)); }, [ideias]);
+
+  const hasTodayCommitment = () => {
+    const today = getTodayDateString();
+    return agenda[today] && agenda[today].length > 0;
+  };
+
+  const copyToClipboard = (text) => {
+    const el = document.createElement('textarea');
+    el.value = text;
+    document.body.appendChild(el);
+    el.select();
+    document.execCommand('copy');
+    document.body.removeChild(el);
+    showToast("Texto copiado para a área de transferência!");
+  };
+
+  // --- REPERCUSSÃO AUTOMÁTICA DE PERÍODOS DE SEMANAS (Efeito Cascata)
+  const handleSemanaStartDateChange = (weekNum, newStartDateStr) => {
+    const startDates = { ...semanaStartDates };
+    const periodos = { ...semanaPeriodos };
+    let currentBaseDate = new Date(newStartDateStr + "T00:00:00");
+
+    for (let w = Number(weekNum); w <= 4; w++) {
+      const startStr = currentBaseDate.toISOString().split('T')[0];
+      const end = new Date(currentBaseDate);
+      end.setDate(currentBaseDate.getDate() + 5); // Segunda a Sábado
+      const endStr = end.toISOString().split('T')[0];
+      const formattedPeriod = `${startStr.split('-').reverse().join('/')} a ${endStr.split('-').reverse().join('/')}`;
+
+      startDates[w] = startStr;
+      periodos[w] = formattedPeriod;
+      currentBaseDate.setDate(currentBaseDate.getDate() + 7);
+    }
+    setSemanaStartDates(startDates);
+    setSemanaPeriodos(periodos);
+    showToast(`Período da Semana ${weekNum} atualizado com repercussão cascata!`);
+  };
+
+  // --- HANDLERS DO MÓDULO MINHAS IDEIAS
+  const handleAddIdeia = () => {
+    if (!newIdeiaTitulo.trim()) {
+      showToast("Dê um título estimulante para a sua ideia!");
+      return;
+    }
+    const nova = {
+      id: crypto.randomUUID(),
+      titulo: newIdeiaTitulo,
+      categoria: newIdeiaCategoria,
+      status: newIdeiaStatus,
+      descricao: newIdeiaDesc,
+      dataCriacao: getTodayDateString(),
+      favorito: false,
+      tags: newIdeiaTags
+    };
+    setIdeias([nova, ...ideias]);
+    setNewIdeiaTitulo('');
+    setNewIdeiaDesc('');
+    setNewIdeiaTags('');
+    showToast("Uma nova ideia brilhante foi arquivada!");
+  };
+
+  const handleDeleteIdeia = (id) => {
+    setIdeias(ideias.filter(i => i.id !== id));
+    showToast("Ideia excluída com sucesso.");
+  };
+
+  const handleToggleFavoritoIdeia = (id) => {
+    setIdeias(ideias.map(i => i.id === id ? { ...i, favorito: !i.favorito } : i));
+  };
+
+  const handleConvertIdeiaToTask = (ideia) => {
+    const tarefaText = `Implementar ideia: ${ideia.titulo}`;
+    setTarefas([...tarefas, { id: crypto.randomUUID(), texto: tarefaText, concluida: false }]);
+    showToast("Ideia convertida em tarefa letiva!");
+  };
+
+  const navItems = [
+    { id: 'dashboard', label: 'Início', icon: Smile, color: 'text-emerald-600 bg-emerald-50' },
+    { id: 'metas', label: 'Metas', icon: Heart, color: 'text-indigo-600 bg-indigo-50' },
+    { id: 'ideias', label: 'Ideias', icon: Lightbulb, color: 'text-amber-600 bg-amber-50' },
+    { id: 'habitos', label: 'Hábitos', icon: RefreshCw, color: 'text-teal-600 bg-teal-50' },
+    { id: 'saude', label: 'Mural Links', icon: Link2, color: 'text-purple-600 bg-purple-50' },
+    { id: 'diario', label: 'Diário', icon: FileText, color: 'text-rose-600 bg-rose-50' },
+    { id: 'aulas', label: 'Aulas', icon: BookOpen, color: 'text-sky-600 bg-sky-50' },
+    { id: 'agenda', label: 'Agenda', icon: Calendar, color: 'text-amber-600 bg-amber-50' },
+    { id: 'tarefas', label: 'Tarefas', icon: CheckSquare, color: 'text-orange-600 bg-orange-50' },
+    { id: 'compras', label: 'Compras', icon: List, color: 'text-pink-600 bg-pink-50' },
+    { id: 'resenhas', label: 'Repertório', icon: BookMarked, color: 'text-slate-600 bg-slate-100 font-semibold' },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col md:flex-row font-sans transition-all selection:bg-emerald-100 selection:text-emerald-900">
+      
+      {/* SIDEBAR DESKTOP */}
+      <aside className="hidden md:flex flex-col w-64 bg-white border-r border-slate-200 p-4 shrink-0">
+        <div className="flex items-center space-x-3 px-2 py-4 border-b border-slate-100 mb-6">
+          <div className="bg-gradient-to-tr from-emerald-600 to-teal-800 p-2 rounded-2xl text-white">
+            <Sparkles className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="font-black text-slate-800 text-lg leading-tight tracking-tight">Docente Planner</h1>
+            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Produtividade & Foco</span>
+          </div>
+        </div>
+
+        <nav className="flex-1 space-y-1 overflow-y-auto pr-1">
+          {navItems.map(item => {
+            const IconComp = item.icon;
+            const isActive = currentView === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => { setCurrentView(item.id); }}
+                className={`w-full flex items-center space-x-3 px-3.5 py-3 rounded-2xl text-xs font-black transition-all ${
+                  isActive
+                    ? 'bg-slate-900 text-white shadow-lg shadow-slate-900/10'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <IconComp className={`w-4 h-4 ${isActive ? 'text-emerald-400' : 'text-slate-400'}`} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      {/* HEADER MOBILE */}
+      <header className="md:hidden bg-white border-b border-slate-200 px-4 py-4 flex items-center justify-between sticky top-0 z-40">
+        <div className="flex items-center space-x-2">
+          <div className="bg-gradient-to-tr from-emerald-600 to-teal-800 p-1.5 rounded-xl text-white">
+            <Sparkles className="w-4 h-4" />
+          </div>
+          <h1 className="font-black text-slate-800 text-sm">Docente Planner</h1>
+        </div>
+        <button
+          onClick={() => { setCurrentView('dashboard'); }}
+          className="bg-slate-100 p-2 rounded-xl text-slate-600 font-extrabold text-xs"
+        >
+          Menu Inicial
+        </button>
+      </header>
+
+      {/* CONTEÚDO PRINCIPAL */}
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 pb-24 md:pb-6 overflow-y-auto">
+        
+        {/* TOAST SYSTEM */}
+        {toast && (
+          <div className="fixed bottom-20 md:bottom-6 right-6 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-xl z-50 flex items-center space-x-2.5 text-xs font-bold animate-slideUp">
+            <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toast}</span>
+          </div>
+        )}
+
+        {/* CONTROLLER DE MODAL CALENDÁRIO */}
+        {activeModal === 'calendario' && (
+          <CalendarioAnualView 
+            calendarioObs={calendarioObs}
+            setCalendarioObs={setCalendarioObs}
+            setActiveModal={setActiveModal}
+            showToast={showToast}
+          />
+        )}
+
+        {/* NAVEGAÇÃO DE VIEWS */}
+        {currentView === 'dashboard' && (
+          <DashboardView
+            hasTodayCommitment={hasTodayCommitment()}
+            setCurrentView={setCurrentView}
+            setActiveModal={setActiveModal}
+          />
+        )}
+
+        {currentView === 'metas' && (
+          <MetasView metas={metas} setMetas={setMetas} setCurrentView={setCurrentView} showToast={showToast} />
+        )}
+
+        {currentView === 'ideias' && (
+          <IdeiasView
+            ideias={ideias}
+            setIdeias={setIdeias}
+            newIdeiaTitulo={newIdeiaTitulo}
+            setNewIdeiaTitulo={setNewIdeiaTitulo}
+            newIdeiaCategoria={newIdeiaCategoria}
+            setNewIdeiaCategoria={setNewIdeiaCategoria}
+            newIdeiaStatus={newIdeiaStatus}
+            setNewIdeiaStatus={setNewIdeiaStatus}
+            newIdeiaDesc={newIdeiaDesc}
+            setNewIdeiaDesc={setNewIdeiaDesc}
+            newIdeiaTags={newIdeiaTags}
+            setNewIdeiaTags={setNewIdeiaTags}
+            ideiasFilterCategory={ideiasFilterCategory}
+            setIdeiasFilterCategory={setIdeiasFilterCategory}
+            handleAddIdeia={handleAddIdeia}
+            handleDeleteIdeia={handleDeleteIdeia}
+            handleToggleFavoritoIdeia={handleToggleFavoritoIdeia}
+            handleConvertIdeiaToTask={handleConvertIdeiaToTask}
+            setCurrentView={setCurrentView}
+            showToast={showToast}
+          />
+        )}
+
+        {currentView === 'habitos' && (
+          <HabitosView
+            habitos={habitos}
+            setHabitos={setHabitos}
+            habitosView={habitosView}
+            setHabitosView={setHabitosView}
+            newHabitName={newHabitName}
+            setNewHabitName={setNewHabitName}
+            newHabitIcon={newHabitIcon}
+            setNewHabitIcon={setNewHabitIcon}
+            newHabitColor={newHabitColor}
+            setNewHabitColor={setNewHabitColor}
+            showToast={showToast}
+          />
+        )}
+
+        {currentView === 'saude' && (
+          <SaudeView
+            linksSaude={linksSaude}
+            setLinksSaude={setLinksSaude}
+            showToast={showToast}
+            setCurrentView={setCurrentView}
+          />
+        )}
+
+        {currentView === 'diario' && (
+          <DiarioView
+            diario={diario}
+            setDiario={setDiario}
+            selectedDiarioId={selectedDiarioId}
+            setSelectedDiarioId={setSelectedDiarioId}
+            newDiarioTitle={newDiarioTitle}
+            setNewDiarioTitle={setNewDiarioTitle}
+            newDiarioText={newDiarioText}
+            setNewDiarioText={setNewDiarioText}
+            newDiarioDate={newDiarioDate}
+            setNewDiarioDate={setNewDiarioDate}
+            showToast={showToast}
+            setCurrentView={setCurrentView}
+          />
+        )}
+
+        {currentView === 'aulas' && (
+          <AulasView
+            aulasTurmas={aulasTurmas}
+            setAulasTurmas={setAulasTurmas}
+            aulasTemas={aulasTemas}
+            setAulasTemas={setAulasTemas}
+            aulasDetalhes={aulasDetalhes}
+            setAulasDetalhes={setAulasDetalhes}
+            aulasHoras={aulasHoras}
+            setAulasHoras={setAulasHoras}
+            currentSemana={currentSemana}
+            setCurrentSemana={setCurrentSemana}
+            semanaStartDates={semanaStartDates}
+            handleSemanaStartDateChange={handleSemanaStartDateChange}
+            semanaPeriodos={semanaPeriodos}
+            setSemanaPeriodos={setSemanaPeriodos}
+            calendarioObs={calendarioObs}
+            setCalendarioObs={setCalendarioObs}
+            editingDetails={editingDetails}
+            setEditingDetails={setEditingDetails}
+            setActiveModal={setActiveModal}
+            showToast={showToast}
+          />
+        )}
+
+        {currentView === 'agenda' && (
+          <AgendaView
+            agenda={agenda}
+            setAgenda={setAgenda}
+            currentYear={currentYear}
+            setCurrentYear={setCurrentYear}
+            currentMonth={currentMonth}
+            setCurrentMonth={setCurrentMonth}
+            selectedDate={selectedDate}
+            setSelectedDate={setSelectedDate}
+            newAgendaHora={newAgendaHora}
+            setNewAgendaHora={setNewAgendaHora}
+            newAgendaTexto={newAgendaTexto}
+            setNewAgendaTexto={setNewAgendaTexto}
+            showToast={showToast}
+          />
+        )}
+
+        {currentView === 'tarefas' && (
+          <TarefasView
+            tarefas={tarefas}
+            setTarefas={setTarefas}
+            showToast={showToast}
+            setCurrentView={setCurrentView}
+          />
+        )}
+
+        {currentView === 'compras' && (
+          <ComprasView
+            compras={compras}
+            setCompras={setCompras}
+            activeCompraCategory={activeCompraCategory}
+            setActiveCompraCategory={setActiveCompraCategory}
+            layoutMode={comprasLayoutMode}
+            setLayoutMode={setComprasLayoutMode}
+            showToast={showToast}
+            setCurrentView={setCurrentView}
+          />
+        )}
+
+        {currentView === 'resenhas' && (
+          <ResenhasView
+            resenhas={resenhas}
+            setResenhas={setResenhas}
+            showToast={showToast}
+            setCurrentView={setCurrentView}
+          />
+        )}
+
+      </main>
+
+      {/* BOTTOM MOBILE NAV */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 py-2 px-3 flex justify-around z-40 shadow-xl overflow-x-auto">
+        {navItems.slice(0, 5).map(item => {
+          const IconComp = item.icon;
+          const isActive = currentView === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => { setCurrentView(item.id); }}
+              className={`flex flex-col items-center justify-center p-1 px-3.5 rounded-xl transition ${isActive ? 'text-slate-900 bg-slate-100' : 'text-slate-500'}`}
+            >
+              <IconComp className={`w-5 h-5 ${isActive ? 'text-emerald-600' : 'text-slate-400'}`} />
+              <span className="text-[9px] font-black mt-1">{item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          onClick={() => { setCurrentView('dashboard'); }}
+          className="flex flex-col items-center justify-center p-1 px-3.5 rounded-xl text-slate-500"
+        >
+          <Folder className="w-5 h-5 text-slate-400" />
+          <span className="text-[9px] font-black mt-1">Mais</span>
+        </button>
+      </nav>
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: DASHBOARD VIEW
+// ==========================================
+function DashboardView({ hasTodayCommitment, setCurrentView, setActiveModal }) {
+  const cards = [
+    { view: 'metas', label: 'Metas Anuais', color: 'bg-indigo-600', icon: Heart, desc: 'Foco letivo e intenções de autocuidado' },
+    { view: 'ideias', label: 'Minhas Ideias', color: 'bg-amber-500 border-amber-600', icon: Lightbulb, desc: 'Rascunhos de aulas inovadoras e insights' },
+    { view: 'habitos', label: 'Hábitos diários', color: 'bg-teal-600', icon: RefreshCw, desc: 'Rastreio de rotinas de bem-estar' },
+    { view: 'saude', label: 'Mural de Links', color: 'bg-purple-600', icon: Link2, desc: 'Atalhos e guias pedagógicos úteis' },
+    { view: 'diario', label: 'Querido Diário', color: 'bg-rose-600', icon: FileText, desc: 'Espaço íntimo de reflexão reflexiva' },
+    { view: 'aulas', label: 'Grade de Aulas', color: 'bg-sky-600', icon: BookOpen, desc: 'Planeamentos das turmas por semanas' },
+    { view: 'agenda', label: 'Agenda Letiva', color: 'bg-amber-600', icon: Calendar, desc: 'Datas de avaliações e conselhos' },
+    { view: 'tarefas', label: 'Lista de Tarefas', color: 'bg-orange-600', icon: CheckSquare, desc: 'Pendências pedagógicas e burocracia' },
+    { view: 'compras', label: 'Mural de Compras', color: 'bg-pink-600', icon: List, desc: 'Materiais de escritório e listas' },
+    { view: 'resenhas', label: 'Repertório Cultural', color: 'bg-gradient-to-br from-slate-700 to-slate-900', icon: BookMarked, desc: 'Leituras, filmes e bagagem pedagógica' }
+  ];
+
+  return (
+    <div className="space-y-8 animate-fadeIn">
+      {/* BANNER ACOLHEDOR */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-emerald-800 to-teal-950 text-white rounded-[32px] p-6 sm:p-8 shadow-xl">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-teal-500/10 rounded-full blur-3xl -mr-16 -mt-16"></div>
+        <div className="relative z-10 max-w-xl space-y-3">
+          <div className="inline-flex items-center space-x-2 bg-emerald-700/40 border border-emerald-600/50 px-3.5 py-1.5 rounded-full text-xs font-bold text-emerald-300">
+            <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+            <span>Foco, Fluidez e Criatividade</span>
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-black leading-tight">Olá, Professora Criativa! 👩‍🏫</h2>
+          <p className="text-teal-100 text-xs sm:text-sm font-medium leading-relaxed">
+            Bem-vinda ao seu centro integrado de produtividade letiva. Cultive as suas rotinas, planeie as aulas com flexibilidade e guarde as suas ideias mais brilhantes!
+          </p>
+          <div className="pt-2 flex flex-wrap gap-3">
+            <button
+              onClick={() => setCurrentView('aulas')}
+              className="bg-white hover:bg-teal-50 text-emerald-900 font-extrabold text-xs px-5 py-2.5 rounded-xl shadow transition"
+            >
+              Grade de Aulas
+            </button>
+            <button
+              onClick={() => setActiveModal('calendario')}
+              className="bg-teal-700/60 hover:bg-teal-700 text-white border border-teal-600/50 font-extrabold text-xs px-5 py-2.5 rounded-xl transition flex items-center gap-1.5"
+            >
+              <Calendar className="w-4 h-4" /> Calendário Anual
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* COMPROMISSOS HOJE */}
+      {hasTodayCommitment && (
+        <div className="bg-amber-50 border border-amber-200/60 rounded-[24px] p-4 flex items-center justify-between shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="bg-amber-100 text-amber-800 p-2 rounded-xl">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="font-extrabold text-slate-800 text-xs">Atenção aos compromissos de hoje!</p>
+              <p className="text-[10px] text-slate-500 font-semibold">Consulte a sua agenda letiva para ver os detalhes das suas atividades de hoje.</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setCurrentView('agenda')}
+            className="bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-[10px] px-3.5 py-1.5 rounded-lg transition"
+          >
+            Ver Detalhes
+          </button>
+        </div>
+      )}
+
+      {/* SEÇÃO: MÓDULOS EM GRID */}
+      <div className="space-y-4">
+        <h3 className="text-lg font-black text-slate-800 tracking-tight px-1">Navegar pelos Módulos</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {cards.map(card => {
+            const Icon = card.icon;
+            return (
+              <button
+                key={card.view}
+                onClick={() => setCurrentView(card.view)}
+                className="group bg-white hover:bg-slate-50 border border-slate-100 hover:border-slate-200 p-5 rounded-[24px] text-left transition-all hover:-translate-y-1 shadow-sm hover:shadow flex items-center space-x-4"
+              >
+                <div className={`${card.color} text-white p-3 rounded-2xl shadow-md group-hover:scale-105 transition-transform shrink-0`}>
+                  <Icon className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="font-black text-slate-800 text-xs group-hover:text-emerald-700 transition-colors">{card.label}</h4>
+                  <p className="text-[10px] text-slate-400 font-bold mt-0.5 leading-tight">{card.desc}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: METAS VIEW
+// ==========================================
+function MetasView({ metas, setMetas, setCurrentView, showToast }) {
+  const handleChange = (field, val) => {
+    setMetas({ ...metas, [field]: val });
+  };
+
+  const handleSave = () => {
+    showToast("As suas metas para este ano foram atualizadas com sucesso!");
+    setCurrentView('dashboard');
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-6 animate-fadeIn py-2">
+      <div className="flex justify-between items-center px-1">
+        <div>
+          <h2 className="text-2xl font-black text-slate-800">🎯 Intenções & Metas Anuais</h2>
+          <p className="text-slate-400 text-xs font-semibold">Escreva as suas prioridades letivas e de autocuidado</p>
+        </div>
+        <button
+          onClick={handleSave}
+          className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs px-5 py-2.5 rounded-xl transition shadow flex items-center gap-1.5"
+        >
+          <Save className="w-4 h-4" /> Salvar Metas
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 bg-white rounded-[32px] p-6 sm:p-8 border border-slate-100 shadow-sm">
+        {/* PLANOS */}
+        <div className="space-y-2">
+          <label className="block text-indigo-700 font-extrabold text-xs uppercase tracking-wider flex items-center gap-1.5">
+            💡 Neste ano quero...
+          </label>
+          <textarea
+            className="w-full border border-slate-200 rounded-2xl p-4 focus:ring-1 focus:ring-indigo-500 focus:outline-none bg-slate-50/50 text-slate-800 font-semibold text-xs leading-relaxed"
+            rows="3"
+            value={metas.planos}
+            onChange={(e) => handleChange('planos', e.target.value)}
+            placeholder="Projetos criativos, objetivos educacionais..."
+          />
+        </div>
+
+        {/* LIMITES */}
+        <div className="space-y-2">
+          <label className="block text-rose-700 font-extrabold text-xs uppercase tracking-wider flex items-center gap-1.5">
+            🛑 Neste ano NÃO quero...
+          </label>
+          <textarea
+            className="w-full border border-slate-200 rounded-2xl p-4 focus:ring-1 focus:ring-rose-500 focus:outline-none bg-slate-50/50 text-slate-800 font-semibold text-xs leading-relaxed"
+            rows="3"
+            value={metas.limites}
+            onChange={(e) => handleChange('limites', e.target.value)}
+            placeholder="Defina limites saudáveis (ex: trabalhar aos domingos, usar ecrãs antes de dormir)..."
+          />
+        </div>
+
+        {/* PRIORIDADES */}
+        <div className="space-y-2">
+          <label className="block text-amber-700 font-extrabold text-xs uppercase tracking-wider flex items-center gap-1.5">
+            ⭐ Neste ano preciso...
+          </label>
+          <textarea
+            className="w-full border border-slate-200 rounded-2xl p-4 focus:ring-1 focus:ring-amber-500 focus:outline-none bg-slate-50/50 text-slate-800 font-semibold text-xs leading-relaxed"
+            rows="3"
+            value={metas.prioridades}
+            onChange={(e) => handleChange('prioridades', e.target.value)}
+            placeholder="Focos inegociáveis para a sua carreira e saúde..."
+          />
+        </div>
+
+        {/* DESEJOS */}
+        <div className="space-y-2">
+          <label className="block text-emerald-700 font-extrabold text-xs uppercase tracking-wider flex items-center gap-1.5">
+            🏖️ Quero vivenciar o prazer de...
+          </label>
+          <textarea
+            className="w-full border border-slate-200 rounded-2xl p-4 focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50/50 text-slate-800 font-semibold text-xs leading-relaxed"
+            rows="3"
+            value={metas.desejos}
+            onChange={(e) => handleChange('desejos', e.target.value)}
+            placeholder="Lazer, repouso, momentos em família, sonhos materiais..."
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: HÁBITOS VIEW
+// ==========================================
+function HabitosView({
+  habitos, setHabitos, habitosView, setHabitosView,
+  newHabitName, setNewHabitName, newHabitIcon, setNewHabitIcon,
+  newHabitColor, setNewHabitColor, showToast
+}) {
+  const todayStr = "2026-06-24";
+  const todayFormatted = "24/06/2026";
+
+  const addHabito = () => {
+    if (!newHabitName.trim()) {
+      showToast("Insira o nome do hábito para plantá-lo!");
+      return;
+    }
+    const item = {
+      id: crypto.randomUUID(),
+      nome: newHabitName,
+      log: {},
+      cor: newHabitColor,
+      icone: newHabitIcon || '✨'
+    };
+    setHabitos([...habitos, item]);
+    setNewHabitName('');
+    setHabitosView('tracker');
+    showToast("Hábito plantado no seu jardim diário!");
+  };
+
+  const deleteHabito = (id) => {
+    setHabitos(habitos.filter(h => h.id !== id));
+    showToast("Hábito removido com sucesso.");
+  };
+
+  const toggleTodayHabit = (id) => {
+    setHabitos(habitos.map(h => {
+      if (h.id === id) {
+        const nextLog = { ...h.log };
+        if (nextLog[todayStr]) {
+          delete nextLog[todayStr];
+        } else {
+          nextLog[todayStr] = true;
+        }
+        return { ...h, log: nextLog };
+      }
+      return h;
+    }));
+  };
+
+  const handleResetHabitCount = (habitId) => {
+    setHabitos(habitos.map(h => {
+      if (h.id === habitId) {
+        return { ...h, log: {} };
+      }
+      return h;
+    }));
+    showToast("Histórico zerado para este hábito!");
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-6 animate-fadeIn py-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-1">
+        <div>
+          <h2 className="text-2xl font-black text-slate-800 flex items-center gap-2">
+            🌿 Controlo de Hábitos & Rotina
+          </h2>
+          <p className="text-slate-400 text-xs font-semibold">
+            Marque o seu hábito hoje (<span className="text-emerald-600 font-extrabold">{todayFormatted}</span>) e visualize seu progresso acumulado!
+          </p>
+        </div>
+        <div className="flex bg-slate-100 p-1.5 rounded-full self-start shrink-0">
+          <button
+            onClick={() => setHabitosView('tracker')}
+            className={`px-4 py-2 text-xs font-bold rounded-full transition ${habitosView === 'tracker' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}
+          >
+            Meus Hábitos
+          </button>
+          <button
+            onClick={() => setHabitosView('add')}
+            className={`px-4 py-2 text-xs font-bold rounded-full transition ${habitosView === 'add' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}
+          >
+            Novo Hábito
+          </button>
+        </div>
+      </div>
+
+      {habitosView === 'tracker' ? (
+        <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm overflow-x-auto">
+          {habitos.length === 0 ? (
+            <div className="text-center py-12 text-slate-400">
+              <RefreshCw className="w-12 h-12 mx-auto text-slate-300 mb-3" />
+              <p className="text-xs font-bold">Nenhum hábito registado.</p>
+              <button onClick={() => setHabitosView('add')} className="text-xs text-indigo-600 font-bold hover:underline mt-2 inline-block">Adicione o seu primeiro hábito</button>
+            </div>
+          ) : (
+            <table className="w-full text-left min-w-[500px]">
+              <thead>
+                <tr className="border-b border-slate-100 text-[10px] text-slate-400 font-extrabold uppercase tracking-wider pb-2">
+                  <th className="pb-3 pl-2 w-1/2">Meu Hábito</th>
+                  <th className="pb-3 text-center w-28">Hoje ({todayFormatted.substring(0, 5)})</th>
+                  <th className="pb-3 text-center w-28">Total Concluído</th>
+                  <th className="pb-3 text-right pr-2">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {habitos.map(h => {
+                  const isDoneToday = !!h.log[todayStr];
+                  const completedCount = Object.keys(h.log).length;
+                  return (
+                    <tr key={h.id} className="hover:bg-slate-50/50 transition">
+                      <td className="py-4 pl-2">
+                        <div className="flex items-center space-x-3">
+                          <span className="text-lg bg-slate-100 p-1.5 rounded-xl">{h.icone}</span>
+                          <span className="font-extrabold text-slate-800 text-xs">{h.nome}</span>
+                        </div>
+                      </td>
+                      <td className="py-4 text-center">
+                        <button
+                          onClick={() => toggleTodayHabit(h.id)}
+                          className={`mx-auto h-9 w-9 rounded-xl flex items-center justify-center transition-all border ${
+                            isDoneToday
+                              ? h.cor === 'rose'
+                                ? 'bg-rose-500 text-white border-rose-600'
+                                : h.cor === 'amber'
+                                ? 'bg-amber-500 text-white border-amber-600'
+                                : 'bg-emerald-500 text-white border-emerald-600'
+                              : 'bg-white text-slate-200 border-slate-200 hover:border-slate-350'
+                          }`}
+                        >
+                          <Check className={`w-5 h-5 stroke-[3.5] transition-transform ${isDoneToday ? 'scale-100' : 'scale-0'}`} />
+                        </button>
+                      </td>
+                      <td className="py-4 text-center">
+                        <span className="font-black text-slate-700 text-xs bg-slate-100 px-3 py-1.5 rounded-full">{completedCount} dias</span>
+                      </td>
+                      <td className="py-4 text-right pr-2">
+                        <div className="flex justify-end gap-2">
+                          <button
+                            onClick={() => handleResetHabitCount(h.id)}
+                            className="text-[10px] text-indigo-500 hover:underline font-bold px-2 py-1"
+                            title="Resetar contador"
+                          >
+                            Reset
+                          </button>
+                          <button onClick={() => deleteHabito(h.id)} className="text-slate-300 hover:text-red-500 transition">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      ) : (
+        <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm max-w-md mx-auto space-y-4">
+          <h3 className="font-black text-slate-800 text-sm uppercase tracking-wider text-slate-400">Criar Novo Hábito</h3>
+          <div className="space-y-3">
+            <div>
+              <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Nome do Hábito</label>
+              <input
+                type="text"
+                className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold"
+                placeholder="Ex: Beber 2L de água, Meditar, Ler..."
+                value={newHabitName}
+                onChange={(e) => setNewHabitName(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Emoji</label>
+                <input
+                  type="text"
+                  className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold text-center"
+                  placeholder="🏋️‍♀️"
+                  value={newHabitIcon}
+                  onChange={(e) => setNewHabitIcon(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Cor Base</label>
+                <select
+                  value={newHabitColor}
+                  onChange={(e) => setNewHabitColor(e.target.value)}
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold bg-white text-slate-700"
+                >
+                  <option value="emerald">Verde Esmeralda</option>
+                  <option value="rose">Rosa Carmim</option>
+                  <option value="amber">Amarelo Âmbar</option>
+                </select>
+              </div>
+            </div>
+            <button
+              onClick={addHabito}
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-3 rounded-xl shadow transition text-xs mt-3"
+            >
+              Plantar Hábito no Jardim
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: MINHAS IDEIAS VIEW (COM EDIÇÃO APÓS SALVAR)
+// ==========================================
+function IdeiasView({
+  ideias, setIdeias,
+  newIdeiaTitulo, setNewIdeiaTitulo,
+  newIdeiaCategoria, setNewIdeiaCategoria,
+  newIdeiaStatus, setNewIdeiaStatus,
+  newIdeiaDesc, setNewIdeiaDesc,
+  newIdeiaTags, setNewIdeiaTags,
+  ideiasFilterCategory, setIdeiasFilterCategory,
+  handleAddIdeia, handleDeleteIdeia,
+  handleToggleFavoritoIdeia, handleConvertIdeiaToTask,
+  setCurrentView, showToast
+}) {
+  const categoriasIdeias = ['Todas', 'Aulas Dinâmicas', 'Vídeos/Conteúdo', 'Projetos Escolares', 'Lazer & Outros'];
+  const statusCores = {
+    'Rascunho': 'bg-slate-100 text-slate-700',
+    'Em Desenvolvimento': 'bg-indigo-50 text-indigo-700 border-indigo-100',
+    'Pronto para Aplicar': 'bg-emerald-50 text-emerald-700 border-emerald-100'
+  };
+
+  // Estados locais para edição de ideias salvas
+  const [editingId, setEditingId] = useState(null);
+  const [editTitulo, setEditTitulo] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editCategoria, setEditCategoria] = useState('');
+  const [editStatus, setEditStatus] = useState('');
+  const [editTags, setEditTags] = useState('');
+
+  const startEdit = (ideia) => {
+    setEditingId(ideia.id);
+    setEditTitulo(ideia.titulo);
+    setEditDesc(ideia.descricao);
+    setEditCategoria(ideia.categoria);
+    setEditStatus(ideia.status);
+    setEditTags(ideia.tags);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+  };
+
+  const saveEdit = (id) => {
+    if (!editTitulo.trim()) {
+      showToast("O título não pode ficar vazio!");
+      return;
+    }
+    setIdeias(ideias.map(i => i.id === id ? {
+      ...i,
+      titulo: editTitulo,
+      descricao: editDesc,
+      categoria: editCategoria,
+      status: editStatus,
+      tags: editTags
+    } : i));
+    setEditingId(null);
+    showToast("A sua ideia foi atualizada com sucesso!");
+  };
+
+  const filteredIdeias = ideias.filter(i => {
+    if (ideiasFilterCategory === 'Todas') return true;
+    return i.categoria === ideiasFilterCategory;
+  });
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-6 animate-fadeIn py-2">
+      <div className="flex flex-col md:flex-row justify-between md:items-center gap-4 px-1">
+        <div>
+          <h2 className="text-2xl font-black text-slate-800 flex items-center gap-2">
+            💡 Mural de Ideias & Projetos
+          </h2>
+          <p className="text-slate-400 text-xs font-semibold">
+            Espaço para rascunhar metodologias ativas, conteúdos criativos ou insights espontâneos.
+          </p>
+        </div>
+        <button
+          onClick={() => setCurrentView('dashboard')}
+          className="text-slate-505 hover:text-slate-800 font-extrabold text-xs flex items-center gap-1 bg-slate-100 border border-slate-200 px-3 py-2 rounded-full transition self-start"
+        >
+          <ChevronLeft className="w-4 h-4" /> Voltar
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* FORMULÁRIO DE NOVA IDEIA */}
+        <div className="lg:col-span-4 bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm space-y-4">
+          <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400">Capturar Novo Insight</h3>
+          <div className="space-y-3">
+            <div>
+              <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Título da Ideia</label>
+              <input
+                type="text"
+                className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-semibold"
+                placeholder="Ex: Júri Simulado Dom Casmurro"
+                value={newIdeiaTitulo}
+                onChange={(e) => setNewIdeiaTitulo(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Categoria</label>
+                <select
+                  value={newIdeiaCategoria}
+                  onChange={(e) => setNewIdeiaCategoria(e.target.value)}
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold bg-white text-slate-700"
+                >
+                  <option value="Aulas Dinâmicas">Aulas Dinâmicas</option>
+                  <option value="Vídeos/Conteúdo">Vídeos/Conteúdo</option>
+                  <option value="Projetos Escolares">Projetos Escolares</option>
+                  <option value="Lazer & Outros">Lazer & Outros</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Status</label>
+                <select
+                  value={newIdeiaStatus}
+                  onChange={(e) => setNewIdeiaStatus(e.target.value)}
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold bg-white text-slate-700"
+                >
+                  <option value="Rascunho">Rascunho</option>
+                  <option value="Em Desenvolvimento">Em Desenvolvimento</option>
+                  <option value="Pronto para Aplicar">Pronto para Aplicar</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Tags / Palavras-chave</label>
+              <input
+                type="text"
+                className="w-full border border-slate-200 rounded-xl px-4 py-2 text-xs font-semibold"
+                placeholder="Ex: Debate, Atividade Ativa"
+                value={newIdeiaTags}
+                onChange={(e) => setNewIdeiaTags(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Descrição & Detalhes</label>
+              <textarea
+                className="w-full border border-slate-200 rounded-xl p-3 focus:outline-none focus:ring-1 bg-slate-50/50 text-slate-800 font-semibold text-xs leading-relaxed"
+                rows="5"
+                placeholder="Desenvolva o escopo da sua ideia letiva, recursos necessários, passos práticos..."
+                value={newIdeiaDesc}
+                onChange={(e) => setNewIdeiaDesc(e.target.value)}
+              />
+            </div>
+            <button
+              onClick={handleAddIdeia}
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 rounded-xl shadow transition text-xs"
+            >
+              Arquivar Ideia Criativa
+            </button>
+          </div>
+        </div>
+
+        {/* LISTA & MURAL DE IDEIAS */}
+        <div className="lg:col-span-8 space-y-4">
+          {/* CATEGORIA FILTER BAR */}
+          <div className="flex bg-slate-100 p-1 rounded-2xl w-full overflow-x-auto">
+            {categoriasIdeias.map(cat => (
+              <button
+                key={cat}
+                onClick={() => setIdeiasFilterCategory(cat)}
+                className={`flex-1 px-4 py-2 text-xs font-black rounded-xl text-center whitespace-nowrap transition ${cat === ideiasFilterCategory ? 'bg-white text-slate-900 shadow' : 'text-slate-600 hover:text-slate-800'}`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          {filteredIdeias.length === 0 ? (
+            <div className="bg-white rounded-[32px] p-12 text-center border border-slate-100 shadow-sm text-slate-400">
+              <Lightbulb className="w-12 h-12 mx-auto text-slate-200 mb-3" />
+              <p className="text-xs font-black">Nenhuma ideia criativa registada para esta categoria.</p>
+              <p className="text-[10px] text-slate-400 mt-1">Insira e desenvolva a sua primeira ideia no formulário lateral.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredIdeias.map(ideia => {
+                const isEditingThis = ideia.id === editingId;
+                
+                return (
+                  <div
+                    key={ideia.id}
+                    className="bg-white rounded-[24px] p-5 border border-slate-100 hover:border-slate-200 shadow-sm hover:shadow transition flex flex-col justify-between space-y-3 relative overflow-hidden"
+                  >
+                    {isEditingThis ? (
+                      /* RENDER COMPONENTE DE EDIÇÃO LOCAL DO CARD */
+                      <div className="space-y-3">
+                        <span className="text-[9px] text-indigo-600 font-extrabold uppercase tracking-widest block">Editando Ideia</span>
+                        <div className="space-y-2">
+                          <input
+                            type="text"
+                            value={editTitulo}
+                            onChange={(e) => setEditTitulo(e.target.value)}
+                            className="w-full text-xs font-bold border border-slate-200 rounded-lg p-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                            placeholder="Título"
+                          />
+                          <textarea
+                            value={editDesc}
+                            onChange={(e) => setEditDesc(e.target.value)}
+                            rows="4"
+                            className="w-full text-xs font-semibold border border-slate-200 rounded-lg p-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                            placeholder="Descrição e rascunho"
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <select
+                              value={editCategoria}
+                              onChange={(e) => setEditCategoria(e.target.value)}
+                              className="w-full text-[10px] font-bold border border-slate-200 rounded-lg p-2 bg-white"
+                            >
+                              <option value="Aulas Dinâmicas">Aulas Dinâmicas</option>
+                              <option value="Vídeos/Conteúdo">Vídeos/Conteúdo</option>
+                              <option value="Projetos Escolares">Projetos Escolares</option>
+                              <option value="Lazer & Outros">Lazer & Outros</option>
+                            </select>
+                            <select
+                              value={editStatus}
+                              onChange={(e) => setEditStatus(e.target.value)}
+                              className="w-full text-[10px] font-bold border border-slate-200 rounded-lg p-2 bg-white"
+                            >
+                              <option value="Rascunho">Rascunho</option>
+                              <option value="Em Desenvolvimento">Em Desenvolvimento</option>
+                              <option value="Pronto para Aplicar">Pronto para Aplicar</option>
+                            </select>
+                          </div>
+                          <input
+                            type="text"
+                            value={editTags}
+                            onChange={(e) => setEditTags(e.target.value)}
+                            className="w-full text-[10px] border border-slate-200 rounded-lg p-2 focus:outline-none"
+                            placeholder="Tags separadas por vírgula"
+                          />
+                        </div>
+                        <div className="flex gap-2 justify-end pt-1">
+                          <button
+                            onClick={() => saveEdit(ideia.id)}
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black px-3.5 py-1.5 rounded-lg flex items-center gap-1 shadow-sm"
+                          >
+                            <Check className="w-3.5 h-3.5" /> Salvar
+                          </button>
+                          <button
+                            onClick={cancelEdit}
+                            className="bg-slate-100 hover:bg-slate-200 text-slate-650 text-[10px] font-bold px-3 py-1.5 rounded-lg"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      /* RENDER CARD NORMAL */
+                      <>
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between items-start">
+                            <span className="text-[9px] text-slate-400 font-extrabold uppercase tracking-wide">
+                              {ideia.categoria}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => handleToggleFavoritoIdeia(ideia.id)}
+                                className={`text-slate-300 hover:text-amber-500 transition-colors`}
+                              >
+                                <Star className={`w-4 h-4 ${ideia.favorito ? 'fill-amber-400 text-amber-500' : ''}`} />
+                              </button>
+                              <button
+                                onClick={() => startEdit(ideia)}
+                                className="text-slate-400 hover:text-slate-800 p-0.5 transition"
+                                title="Editar texto e título"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <h4 className="font-black text-slate-800 text-sm leading-tight pr-5">{ideia.titulo}</h4>
+                          <p className="text-slate-500 text-xs leading-relaxed font-semibold line-clamp-4 whitespace-pre-wrap">{ideia.descricao}</p>
+                        </div>
+
+                        <div className="space-y-2 pt-2 border-t border-slate-50">
+                          <div className="flex flex-wrap gap-1.5">
+                            <span className={`text-[9px] font-black px-2 py-0.5 rounded-full border ${statusCores[ideia.status] || 'bg-slate-100'}`}>
+                              {ideia.status}
+                            </span>
+                            {ideia.tags && ideia.tags.split(',').map((tag, idx) => (
+                              <span key={idx} className="bg-slate-100 text-[9px] text-slate-600 font-bold px-2 py-0.5 rounded-full flex items-center gap-0.5">
+                                <Tag className="w-2 h-2 text-slate-400" /> {tag.trim()}
+                              </span>
+                            ))}
+                          </div>
+
+                          <div className="flex justify-between items-center pt-1.5">
+                            <span className="text-[9px] text-slate-400 font-bold">Criado em {ideia.dataCriacao.split('-').reverse().join('/')}</span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => handleConvertIdeiaToTask(ideia)}
+                                className="text-[9px] text-emerald-600 hover:underline font-black uppercase tracking-wider"
+                                title="Transformar esta ideia em plano prático de tarefa letiva"
+                              >
+                                Ativar Tarefa
+                              </button>
+                              <button
+                                onClick={() => handleDeleteIdeia(ideia.id)}
+                                className="text-slate-300 hover:text-red-500 transition"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: MURAL LINKS (SAÚDE) VIEW
+// ==========================================
+function SaudeView({ linksSaude, setLinksSaude, showToast, setCurrentView }) {
+  const [newTitle, setNewTitle] = useState('');
+  const [newUrl, setNewUrl] = useState('');
+
+  const handleAddLink = () => {
+    if (!newTitle.trim() || !newUrl.trim()) {
+      showToast("Título e URL são obrigatórios para fixar o link!");
+      return;
+    }
+    const item = {
+      id: crypto.randomUUID(),
+      titulo: newTitle,
+      url: newUrl,
+      data: '2026-06-24'
+    };
+    setLinksSaude([item, ...linksSaude]);
+    setNewTitle('');
+    setNewUrl('');
+    showToast("Link pedagógico ou de saúde fixado com sucesso!");
+  };
+
+  const handleDelete = (id) => {
+    setLinksSaude(linksSaude.filter(l => l.id !== id));
+    showToast("Link removido do mural.");
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-6 animate-fadeIn py-2">
+      <div className="flex justify-between items-center px-1">
+        <div>
+          <h2 className="text-2xl font-black text-slate-800">🔗 Mural de Atalhos & Links Úteis</h2>
+          <p className="text-slate-400 text-xs font-semibold">Organize links de vídeos, playlists de foco ou recursos de apoio</p>
+        </div>
+        <button
+          onClick={() => setCurrentView('dashboard')}
+          className="text-slate-505 hover:text-slate-800 font-extrabold text-xs flex items-center gap-1 bg-slate-100 border border-slate-200 px-3 py-2 rounded-full transition"
+        >
+          <ChevronLeft className="w-4 h-4" /> Voltar
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+        {/* NOVO LINK (Esquerda) */}
+        <div className="md:col-span-5 bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm space-y-4">
+          <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400">Fixar Novo Atalho</h3>
+          <div className="space-y-3">
+            <div>
+              <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Título do Link</label>
+              <input
+                type="text"
+                className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold"
+                placeholder="Ex: Site de Atividades Escolares, Playlist..."
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">URL / Endereço Web</label>
+              <input
+                type="text"
+                className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-semibold"
+                placeholder="https://..."
+                value={newUrl}
+                onChange={(e) => setNewUrl(e.target.value)}
+              />
+            </div>
+            <button
+              onClick={handleAddLink}
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-3 rounded-xl shadow transition text-xs"
+            >
+              Fixar no Mural
+            </button>
+          </div>
+        </div>
+
+        {/* ATALHOS SALVOS (Direita) */}
+        <div className="md:col-span-7 space-y-4">
+          <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400 pl-1">Links Fixados ({linksSaude.length})</h3>
+          {linksSaude.length === 0 ? (
+            <div className="bg-white rounded-[32px] p-12 text-center border border-slate-100 shadow-sm text-slate-400">
+              <Link2 className="w-12 h-12 mx-auto text-slate-300 mb-2" />
+              <p className="text-xs font-bold">Nenhum atalho fixado ainda.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {linksSaude.map(link => (
+                <div key={link.id} className="bg-white rounded-2xl p-4 border border-slate-100 hover:border-slate-200 shadow-sm transition flex items-center justify-between">
+                  <div className="space-y-1 flex-1 pr-4 truncate">
+                    <h4 className="font-extrabold text-slate-800 text-xs leading-tight truncate">{link.titulo}</h4>
+                    <p className="text-[10px] text-slate-400 font-semibold truncate">{link.url}</p>
+                  </div>
+                  <div className="flex items-center space-x-3 shrink-0">
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 p-2 rounded-xl transition"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                    <button onClick={() => handleDelete(link.id)} className="text-slate-300 hover:text-red-500 transition">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: DIÁRIO VIEW
+// ==========================================
+function DiarioView({
+  diario, setDiario, selectedDiarioId, setSelectedDiarioId,
+  newDiarioTitle, setNewDiarioTitle, newDiarioText, setNewDiarioText,
+  newDiarioDate, setNewDiarioDate, showToast, setCurrentView
+}) {
+  const handleSaveEntry = () => {
+    if (!newDiarioTitle.trim() || !newDiarioText.trim()) {
+      showToast("Preencha o título e as linhas do seu registo do diário!");
+      return;
+    }
+    const item = {
+      id: crypto.randomUUID(),
+      data: newDiarioDate,
+      titulo: newDiarioTitle,
+      texto: newDiarioText
+    };
+    setDiario([item, ...diario]);
+    setNewDiarioTitle('');
+    setNewDiarioText('');
+    showToast("Página registada no seu diário com carinho!");
+  };
+
+  const handleDeleteEntry = (id) => {
+    setDiario(diario.filter(d => d.id !== id));
+    showToast("Página removida.");
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-6 animate-fadeIn py-2">
+      <div className="flex justify-between items-center px-1">
+        <div>
+          <h2 className="text-2xl font-black text-slate-800">📝 O Meu Diário Criativo</h2>
+          <p className="text-slate-400 text-xs font-semibold">Um espaço íntimo para fazer descargas emocionais e registar as suas reflexões</p>
+        </div>
+        <button
+          onClick={() => setCurrentView('dashboard')}
+          className="text-slate-505 hover:text-slate-800 font-extrabold text-xs flex items-center gap-1 bg-slate-100 border border-slate-200 px-3 py-2 rounded-full transition"
+        >
+          <ChevronLeft className="w-4 h-4" /> Voltar
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* ESCREVER NO DIÁRIO (Esquerda) */}
+        <div className="lg:col-span-5 bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm space-y-4">
+          <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400">Nova Página</h3>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Data</label>
+                <input
+                  type="date"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
+                  value={newDiarioDate}
+                  onChange={(e) => setNewDiarioDate(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Título</label>
+                <input
+                  type="text"
+                  className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold"
+                  placeholder="Ex: Inspiração para IA"
+                  value={newDiarioTitle}
+                  onChange={(e) => setNewDiarioTitle(e.target.value)}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">O que vai na alma hoje?</label>
+              <textarea
+                className="w-full border border-slate-200 rounded-2xl p-4 focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50/50 text-slate-800 font-semibold text-xs leading-relaxed"
+                rows="6"
+                placeholder="Escreva livremente sobre as suas vitórias, cansaços e processos reflexivos..."
+                value={newDiarioText}
+                onChange={(e) => setNewDiarioText(e.target.value)}
+              />
+            </div>
+            <button
+              onClick={handleSaveEntry}
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-3 rounded-xl shadow transition text-xs"
+            >
+              Escrever Registar no Diário
+            </button>
+          </div>
+        </div>
+
+        {/* REGISTOS ANTERIORES (Direita) */}
+        <div className="lg:col-span-7 space-y-4">
+          <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400 pl-1">Folhas Anteriores ({diario.length})</h3>
+          {diario.length === 0 ? (
+            <div className="bg-white rounded-[32px] p-12 text-center border border-slate-100 shadow-sm text-slate-400">
+              <FileText className="w-12 h-12 mx-auto text-slate-200 mb-2" />
+              <p className="text-xs font-bold">Nenhum diário registado ainda.</p>
+            </div>
+          ) : (
+            <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+              {diario.map(entry => (
+                <div key={entry.id} className="bg-white rounded-[24px] p-5 border border-slate-100 shadow-sm hover:shadow transition relative space-y-2">
+                  <div className="flex justify-between items-start pr-8">
+                    <div>
+                      <span className="text-[9px] text-rose-600 bg-rose-50 px-2.5 py-1 rounded-full font-black uppercase tracking-wider">
+                        {entry.data.split('-').reverse().join('/')}
+                      </span>
+                      <h4 className="font-black text-slate-850 text-sm mt-1.5 leading-tight">{entry.titulo}</h4>
+                    </div>
+                    <button onClick={() => handleDeleteEntry(entry.id)} className="absolute top-5 right-5 text-slate-300 hover:text-red-500 transition">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed font-semibold whitespace-pre-wrap">{entry.texto}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: AULAS VIEW (COM DIVISÃO GROSSA ENTRE DIAS)
+// ==========================================
+function AulasView({
+  aulasTurmas, setAulasTurmas, aulasTemas, setAulasTemas,
+  aulasDetalhes, setAulasDetalhes, aulasHoras, setAulasHoras,
+  currentSemana, setCurrentSemana,
+  semanaStartDates, handleSemanaStartDateChange,
+  semanaPeriodos, setSemanaPeriodos,
+  calendarioObs, setCalendarioObs,
+  editingDetails, setEditingDetails,
+  setActiveModal, showToast
+}) {
+  const handleTurmaChange = (semana, dia, idx, value) => {
+    setAulasTurmas(prev => ({ ...prev, [`${dia}-${idx}`]: value }));
+  };
+
+  const handleTemaChange = (semana, dia, idx, value) => {
+    setAulasTemas(prev => ({ ...prev, [`semana${semana}-${dia}-${idx}`]: value }));
+  };
+
+  const handleDetalhesChange = (semana, dia, idx, value) => {
+    setAulasDetalhes(prev => ({ ...prev, [`${semana}-${dia}-${idx}`]: value }));
+  };
+
+  const getTurmaBg = (turma) => {
+    if (!turma) return 'bg-white text-slate-400 border-slate-200 hover:bg-slate-50';
+    let hash = 0;
+    for (let i = 0; i < turma.length; i++) {
+      hash = turma.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    const colors = [
+      'bg-emerald-50 text-emerald-800 border-emerald-250',
+      'bg-indigo-50 text-indigo-800 border-indigo-250',
+      'bg-amber-50 text-amber-800 border-amber-250',
+      'bg-rose-50 text-rose-800 border-rose-250',
+      'bg-purple-50 text-purple-800 border-purple-250',
+      'bg-sky-50 text-sky-800 border-sky-250'
+    ];
+    const index = Math.abs(hash) % colors.length;
+    return colors[index];
+  };
+
+  const dias = ['Segunda', 'Terca', 'Quarta', 'Quinta', 'Sexta'];
+  const diasNomes = {
+    'Segunda': 'Segunda', 'Terca': 'Terça', 'Quarta': 'Quarta', 'Quinta': 'Quinta', 'Sexta': 'Sexta'
+  };
+  const slotsIndices = [0, 1, 2, 3, 4];
+
+  return (
+    <div className="space-y-6 animate-fadeIn py-2">
+      <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 px-1">
+        <div>
+          <h2 className="text-2xl font-black text-slate-800">📚 Grade das Minhas Aulas Semanais</h2>
+          <p className="text-slate-400 text-xs font-semibold">Consulte, defina turmas, tempos e detalhe os recursos e objetivos de cada aula!</p>
+        </div>
+        <button
+          onClick={() => setActiveModal('calendario')}
+          className="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs px-5 py-3 rounded-xl transition shadow flex items-center gap-1.5 self-start shrink-0"
+        >
+          <Calendar className="w-4 h-4" /> Calendário Anual Letivo
+        </button>
+      </div>
+
+      {/* SELETOR DE SEMANAS E CONFIGURAÇÃO DE PERÍODOS */}
+      <div className="bg-white border border-slate-100 rounded-[28px] p-5 shadow-sm space-y-4">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          {/* Tabs de Seleção de Semana */}
+          <div className="flex bg-slate-100 p-1 rounded-2xl w-full md:w-fit">
+            {[1, 2, 3, 4].map(sem => (
+              <button
+                key={sem}
+                onClick={() => setCurrentSemana(sem)}
+                className={`flex-1 md:flex-none px-5 py-2 text-xs font-black rounded-xl text-center transition ${sem === currentSemana ? 'bg-slate-900 text-white shadow' : 'text-slate-600 hover:text-slate-800'}`}
+              >
+                Semana {sem}
+              </button>
+            ))}
+          </div>
+
+          {/* Configuração do Período da Semana Ativa */}
+          <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+            <div className="space-y-0.5">
+              <span className="text-[9px] text-slate-400 font-black uppercase tracking-wider block">Data de Início da Semana {currentSemana}</span>
+              <input
+                type="date"
+                className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-1 focus:ring-slate-900 bg-slate-50/50"
+                value={semanaStartDates[currentSemana] || ''}
+                onChange={(e) => handleSemanaStartDateChange(currentSemana, e.target.value)}
+              />
+            </div>
+            <div className="space-y-0.5">
+              <span className="text-[9px] text-slate-400 font-black uppercase tracking-wider block">Período Letivo Vigente</span>
+              <span className="inline-block bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2 text-xs font-black text-indigo-700">
+                {semanaPeriodos[currentSemana] || 'Período não definido'}
+              </span>
+            </div>
+          </div>
+        </div>
+        <p className="text-[10px] text-slate-400 font-bold italic leading-relaxed">
+          * Nota: Ao editar a data de início da Semana {currentSemana}, as semanas posteriores serão recalculadas e atualizadas automaticamente em efeito de cascata.
+        </p>
+      </div>
+
+      {/* GRADE DE AULAS COMPACTA EM FORMATO TABELA */}
+      <div className="bg-white border border-slate-200 rounded-[28px] shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[700px]">
+            <thead>
+              <tr className="bg-slate-950 text-white font-black text-[10px] uppercase tracking-wider border-b border-slate-800">
+                <th className="py-2 px-3 text-center border-r border-slate-800 w-12">Dia</th>
+                <th className="py-2 px-2 text-center border-r border-slate-800 w-16">Hora</th>
+                <th className="py-2 px-3 border-r border-slate-800 w-24">Turma</th>
+                <th className="py-2 px-4">Conteúdo / Tema Principal da Aula</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dias.map(dia => {
+                return slotsIndices.map(idx => {
+                  const key = `${dia}-${idx}`;
+                  const temaKey = `semana${currentSemana}-${dia}-${idx}`;
+                  const isFirstRowOfDay = idx === 0;
+                  const isLastRowOfDay = idx === 4;
+
+                  return (
+                    <tr 
+                      key={key} 
+                      className={`hover:bg-slate-50/55 transition-colors align-middle ${
+                        isLastRowOfDay 
+                          ? 'border-b-[4px] border-b-slate-300' 
+                          : 'border-b border-slate-150'
+                      }`}
+                    >
+                      {/* COLUNA 1: DIA DA SEMANA (com Rowspan para unificar) */}
+                      {isFirstRowOfDay && (
+                        <td
+                          rowSpan={5}
+                          className="bg-slate-100 text-slate-800 border-r border-slate-250 py-3 px-1 text-center align-middle select-none w-12"
+                        >
+                          <div className="flex items-center justify-center h-28 w-10 mx-auto relative overflow-hidden">
+                            <span
+                              className="absolute transform -rotate-90 origin-center whitespace-nowrap text-[11px] tracking-[0.2em] uppercase font-black text-slate-800"
+                              style={{ width: '120px' }}
+                            >
+                              {diasNomes[dia]}
+                            </span>
+                          </div>
+                        </td>
+                      )}
+
+                      {/* COLUNA 2: HORA */}
+                      <td className="py-1 px-1 border-r border-slate-150 w-16 text-center">
+                        <input
+                          type="text"
+                          className="w-full text-center text-[10px] font-black border-none hover:bg-slate-100 py-1.5 focus:outline-none focus:ring-1 focus:ring-slate-900 rounded bg-transparent"
+                          value={aulasHoras[key] || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setAulasHoras(prev => ({ ...prev, [key]: val }));
+                          }}
+                        />
+                      </td>
+
+                      {/* COLUNA 3: TURMA */}
+                      <td className="py-1.5 px-2 border-r border-slate-150 w-24">
+                        <input
+                          type="text"
+                          className={`w-full text-center text-[10px] font-extrabold border py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 transition-all ${getTurmaBg(aulasTurmas[key])}`}
+                          value={aulasTurmas[key] || ''}
+                          onChange={(e) => handleTurmaChange(currentSemana, dia, idx, e.target.value)}
+                          placeholder="Sem aula..."
+                        />
+                      </td>
+
+                      {/* COLUNA 4: TEMA EDITÁVEL */}
+                      <td className="py-1.5 px-3">
+                        <div className="flex items-center space-x-2 w-full">
+                          <input
+                            type="text"
+                            value={aulasTemas[temaKey] || ''}
+                            onChange={(e) => handleTemaChange(currentSemana, dia, idx, e.target.value)}
+                            className="flex-1 text-[11px] border border-slate-150 hover:border-slate-300 rounded-lg py-1 px-2.5 focus:outline-none focus:ring-1 focus:ring-slate-900 bg-white font-semibold"
+                            placeholder="Tema da aula..."
+                          />
+                          <button
+                            onClick={() => setEditingDetails({ semana: currentSemana, dia, idx })}
+                            className="p-1 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-950 transition-colors shrink-0"
+                            title="Planeamento detalhado da aula"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                });
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* MODAL EDITING DETAILS */}
+      {editingDetails && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn">
+          <div className="bg-white rounded-[32px] max-w-lg w-full overflow-hidden shadow-2xl flex flex-col max-h-[85vh]">
+            <header className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+              <div>
+                <span className="text-[9px] text-indigo-600 font-black uppercase tracking-wider block">Detalhes da Aula</span>
+                <h4 className="font-black text-slate-800 text-xs">
+                  {diasNomes[editingDetails.dia]} - Tempo {editingDetails.idx + 1}
+                </h4>
+              </div>
+              <button
+                onClick={() => setEditingDetails(null)}
+                className="p-1.5 hover:bg-slate-200 rounded-full transition text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </header>
+
+            <div className="p-5 space-y-4 overflow-y-auto flex-1">
+              {/* Título da Aula Editável */}
+              <div className="space-y-1.5">
+                <label className="block text-[10px] text-slate-450 font-black uppercase tracking-wider">Título do Conteúdo / Tema</label>
+                <input
+                  type="text"
+                  className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold focus:outline-none focus:ring-1 focus:ring-slate-900 bg-slate-50/50"
+                  value={aulasTemas[`semana${editingDetails.semana}-${editingDetails.dia}-${editingDetails.idx}`] || ''}
+                  onChange={(e) => handleTemaChange(editingDetails.semana, editingDetails.dia, editingDetails.idx, e.target.value)}
+                  placeholder="Editar Título"
+                />
+              </div>
+
+              {/* Detalhes / Recursos da Aula */}
+              <div className="space-y-1.5">
+                <label className="block text-[10px] text-slate-450 font-black uppercase tracking-wider">Metodologia, Recursos & Avaliação</label>
+                <textarea
+                  className="w-full border border-slate-200 rounded-2xl p-4 focus:ring-1 focus:ring-slate-900 focus:outline-none bg-slate-50/50 text-slate-800 font-semibold text-xs leading-relaxed"
+                  rows="6"
+                  placeholder="Defina o plano detalhado: objetivos de aprendizagem, recursos multimédia, metodologias ativas, tarefas de consolidação, etc."
+                  value={aulasDetalhes[`${editingDetails.semana}-${editingDetails.dia}-${editingDetails.idx}`] || ''}
+                  onChange={(e) => handleDetalhesChange(editingDetails.semana, editingDetails.dia, editingDetails.idx, e.target.value)}
+                />
+              </div>
+            </div>
+
+            <footer className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end">
+              <button
+                onClick={() => {
+                  setEditingDetails(null);
+                  showToast("Planeamento de aula atualizado!");
+                }}
+                className="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs px-5 py-2.5 rounded-xl shadow transition"
+              >
+                Salvar Informações
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: CALENDÁRIO ANUAL MODAL
+// ==========================================
+function CalendarioAnualView({ calendarioObs, setCalendarioObs, setActiveModal, showToast }) {
+  const [selectedCalDate, setSelectedCalDate] = useState(null);
+  const [currentObsText, setCurrentObsText] = useState('');
+
+  const months = Array.from({ length: 12 }, (_, i) => i);
+  const monthNames = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+  ];
+
+  const handleSelectDate = (dateStr) => {
+    setSelectedCalDate(dateStr);
+    setCurrentObsText(calendarioObs[dateStr] || '');
+  };
+
+  const handleSaveObs = () => {
+    if (!selectedCalDate) return;
+    setCalendarioObs(prev => {
+      const next = { ...prev };
+      if (currentObsText.trim()) {
+        next[selectedCalDate] = currentObsText;
+      } else {
+        delete next[selectedCalDate];
+      }
+      return next;
+    });
+    showToast(`Observação salva para o dia ${selectedCalDate.split('-').reverse().join('/')}!`);
+    setSelectedCalDate(null);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn">
+      <div className="bg-white rounded-[32px] max-w-6xl w-full max-h-[90vh] overflow-hidden flex flex-col shadow-2xl">
+        <header className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+          <div>
+            <h3 className="text-xl font-black text-slate-800">📅 Calendário Anual Letivo (2026)</h3>
+            <p className="text-slate-400 text-xs font-semibold">Selecione dias para sinalizar feriados, testes ou recessos letivos</p>
+          </div>
+          <button
+            onClick={() => setActiveModal(null)}
+            className="p-1.5 hover:bg-slate-200 rounded-full text-slate-400 hover:text-slate-700"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </header>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 overflow-hidden flex-1 p-6 gap-6">
+          {/* Grid de Meses (Esquerda) */}
+          <div className="lg:col-span-8 overflow-y-auto max-h-[75vh] grid grid-cols-1 sm:grid-cols-2 gap-4 pr-2">
+            {months.map(monthIdx => {
+              const daysInMonth = new Date(2026, monthIdx + 1, 0).getDate();
+              const startDayOfWeek = new Date(2026, monthIdx, 1).getDay();
+
+              return (
+                <div key={monthIdx} className="border border-slate-100 rounded-2xl p-3 bg-slate-50/50">
+                  <h4 className="font-extrabold text-slate-700 text-center mb-2">{monthNames[monthIdx]}</h4>
+                  <div className="grid grid-cols-7 gap-1 text-center text-[9px] font-bold text-slate-400 mb-1">
+                    <span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1 text-center">
+                    {Array.from({ length: startDayOfWeek }).map((_, i) => <div key={`empty-${i}`}></div>)}
+                    {Array.from({ length: daysInMonth }).map((_, day) => {
+                      const dayNum = day + 1;
+                      const dateStr = `2026-${String(monthIdx + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                      const hasNote = !!calendarioObs[dateStr];
+
+                      return (
+                        <button
+                          key={day}
+                          onClick={() => handleSelectDate(dateStr)}
+                          className={`text-[9px] font-bold p-1 rounded-md transition ${hasNote ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'hover:bg-slate-200 text-slate-700'}`}
+                        >
+                          {dayNum}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Quadro de Observações & Notas Registadas (Coluna Direita) */}
+          <div className="lg:col-span-4 bg-slate-50 border border-slate-100 p-5 rounded-[24px] flex flex-col gap-6 overflow-y-auto max-h-[75vh]">
+            <div className="bg-white border border-slate-150 p-4 rounded-2xl space-y-4 shadow-sm">
+              {selectedCalDate ? (
+                <div className="space-y-4">
+                  <div>
+                    <h4 className="font-black text-slate-800 text-xs uppercase tracking-wide">Nota para o Dia</h4>
+                    <p className="text-xs text-emerald-700 font-extrabold">{selectedCalDate.split('-').reverse().join('/')}</p>
+                  </div>
+                  <textarea
+                    className="w-full border border-slate-200 rounded-xl p-3 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-slate-50/30"
+                    rows="4"
+                    placeholder="Adicione feriados, recessos, lembretes de testes..."
+                    value={currentObsText}
+                    onChange={(e) => setCurrentObsText(e.target.value)}
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleSaveObs}
+                      className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[10px] py-2 rounded-lg transition"
+                    >
+                      Salvar Observação
+                    </button>
+                    <button
+                      onClick={() => setSelectedCalDate(null)}
+                      className="bg-slate-100 hover:bg-slate-200 text-slate-650 font-black text-[10px] py-2 px-3 rounded-lg transition"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center py-6 text-slate-400">
+                  <p className="text-[10px] font-bold">Selecione uma data no calendário para escrever ou ver anotações.</p>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <h4 className="font-black text-slate-800 text-xs uppercase tracking-wide px-1">Notas Registadas</h4>
+              {Object.keys(calendarioObs).length === 0 ? (
+                <p className="text-[10px] text-slate-400 italic pl-1">Nenhum evento ou recesso catalogado.</p>
+              ) : (
+                Object.keys(calendarioObs).sort().map(dateKey => (
+                  <div key={dateKey} className="bg-white rounded-xl p-3 border border-slate-100 space-y-1 shadow-sm">
+                    <div className="flex justify-between items-center">
+                      <span className="text-[9px] text-amber-600 font-black">{dateKey.split('-').reverse().join('/')}</span>
+                      <button
+                        onClick={() => handleSelectDate(dateKey)}
+                        className="text-[9px] text-indigo-500 hover:underline font-bold"
+                      >
+                        Editar
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-slate-650 font-semibold leading-relaxed">{calendarioObs[dateKey]}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: AGENDA VIEW
+// ==========================================
+function AgendaView({
+  agenda, setAgenda,
+  currentYear, setCurrentYear,
+  currentMonth, setCurrentMonth,
+  selectedDate, setSelectedDate,
+  newAgendaHora, setNewAgendaHora,
+  newAgendaTexto, setNewAgendaTexto,
+  showToast
+}) {
+  const monthNames = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+  ];
+
+  const handleMonthPrev = () => {
+    if (currentMonth === 0) {
+      setCurrentMonth(11);
+      setCurrentYear(currentYear - 1);
+    } else {
+      setCurrentMonth(currentMonth - 1);
+    }
+  };
+
+  const handleMonthNext = () => {
+    if (currentMonth === 11) {
+      setCurrentMonth(0);
+      setCurrentYear(currentYear + 1);
+    } else {
+      setCurrentMonth(currentMonth + 1);
+    }
+  };
+
+  const handleAddComp = () => {
+    if (!newAgendaTexto.trim()) return;
+    const currentList = agenda[selectedDate] || [];
+    const item = {
+      id: crypto.randomUUID(),
+      hora: newAgendaHora,
+      texto: newAgendaTexto
+    };
+    setAgenda({
+      ...agenda,
+      [selectedDate]: [...currentList, item].sort((a, b) => a.hora.localeCompare(b.hora))
+    });
+    setNewAgendaTexto('');
+    showToast("Compromisso letivo adicionado à agenda!");
+  };
+
+  const handleDeleteComp = (id) => {
+    const currentList = agenda[selectedDate] || [];
+    setAgenda({
+      ...agenda,
+      [selectedDate]: currentList.filter(item => item.id !== id)
+    });
+    showToast("Compromisso eliminado.");
+  };
+
+  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const startDay = new Date(currentYear, currentMonth, 1).getDay();
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-6 animate-fadeIn py-2">
+      <div>
+        <h2 className="text-2xl font-black text-slate-800 font-sans">📅 Agenda Letiva de Compromissos</h2>
+        <p className="text-slate-400 text-xs font-semibold">Organize avaliações, reuniões e eventos para fechar o calendário escolar</p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* CALENDÁRIO VISUAL INTERATIVO (Esquerda) */}
+        <div className="lg:col-span-7 bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm space-y-4">
+          <header className="flex justify-between items-center mb-2">
+            <h3 className="font-black text-slate-800 text-sm">{monthNames[currentMonth]} {currentYear}</h3>
+            <div className="flex gap-1">
+              <button onClick={handleMonthPrev} className="p-1.5 hover:bg-slate-100 rounded-xl transition text-slate-500">
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button onClick={handleMonthNext} className="p-1.5 hover:bg-slate-100 rounded-xl transition text-slate-500">
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </header>
+
+          <div className="grid grid-cols-7 gap-1 text-center font-black text-[9px] text-slate-400 uppercase tracking-widest border-b border-slate-50 pb-2">
+            <span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span>
+          </div>
+
+          <div className="grid grid-cols-7 gap-2 text-center">
+            {Array.from({ length: startDay }).map((_, i) => <div key={`empty-${i}`}></div>)}
+            {Array.from({ length: daysInMonth }).map((_, day) => {
+              const dayNum = day + 1;
+              const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+              const hasComp = agenda[dateStr] && agenda[dateStr].length > 0;
+              const isSelected = selectedDate === dateStr;
+
+              return (
+                <button
+                  key={day}
+                  onClick={() => setSelectedDate(dateStr)}
+                  className={`relative p-2 text-xs font-bold rounded-xl transition-all ${
+                    isSelected
+                      ? 'bg-slate-900 text-white shadow-md'
+                      : hasComp
+                      ? 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
+                      : 'hover:bg-slate-100 text-slate-650'
+                  }`}
+                >
+                  <span>{dayNum}</span>
+                  {hasComp && !isSelected && (
+                    <span className="absolute bottom-1 left-1/2 transform -translate-x-1/2 w-1 h-1 bg-amber-500 rounded-full"></span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* LISTAGEM DOS COMPROMISSOS (Direita) */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm space-y-4">
+            <div>
+              <span className="text-[10px] text-amber-600 font-black uppercase tracking-wider">Compromissos para</span>
+              <h3 className="font-black text-slate-800 text-sm mt-0.5">{selectedDate.split('-').reverse().join('/')}</h3>
+            </div>
+
+            <div className="space-y-2 max-h-[30vh] overflow-y-auto pr-1">
+              {!agenda[selectedDate] || agenda[selectedDate].length === 0 ? (
+                <p className="text-slate-400 text-xs italic">Nenhum compromisso letivo agendado para hoje.</p>
+              ) : (
+                agenda[selectedDate].map(item => (
+                  <div key={item.id} className="bg-white rounded-2xl p-3 border border-slate-100 flex items-center justify-between hover:shadow transition">
+                    <div className="space-y-0.5 pr-2 truncate">
+                      <span className="text-[9px] text-amber-600 font-black">{item.hora}</span>
+                      <p className="text-xs font-bold text-slate-800 leading-tight truncate">{item.texto}</p>
+                    </div>
+                    <button onClick={() => handleDeleteComp(item.id)} className="text-slate-300 hover:text-red-500 transition shrink-0">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="pt-4 border-t border-slate-50 space-y-3">
+              <h4 className="font-black text-[10px] text-slate-400 uppercase tracking-wider">Novo Compromisso</h4>
+              <div className="flex gap-2">
+                <input
+                  type="time"
+                  className="border border-slate-250 rounded-xl px-2 py-1 text-xs font-bold focus:outline-none"
+                  value={newAgendaHora}
+                  onChange={(e) => setNewAgendaHora(e.target.value)}
+                />
+                <input
+                  type="text"
+                  className="flex-1 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-slate-900"
+                  placeholder="Nome do evento (Ex: Teste do 9B)"
+                  value={newAgendaTexto}
+                  onChange={(e) => setNewAgendaTexto(e.target.value)}
+                />
+              </div>
+              <button
+                onClick={handleAddComp}
+                className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 rounded-xl text-xs transition shadow"
+              >
+                Agendar Compromisso
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: LISTA DE TAREFAS
+// ==========================================
+function TarefasView({ tarefas, setTarefas, showToast, setCurrentView }) {
+  const [newText, setNewText] = useState('');
+
+  const handleAdd = () => {
+    if (!newText.trim()) return;
+    const item = {
+      id: crypto.randomUUID(),
+      texto: newText,
+      concluida: false
+    };
+    setTarefas([...tarefas, item]);
+    setNewText('');
+    showToast("Tarefa docente planeada!");
+  };
+
+  const handleToggle = (id) => {
+    setTarefas(tarefas.map(t => t.id === id ? { ...t, concluida: !t.concluida } : t));
+  };
+
+  const handleDelete = (id) => {
+    setTarefas(tarefas.filter(t => t.id !== id));
+    showToast("Tarefa excluída.");
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-6 animate-fadeIn py-2">
+      <div className="flex justify-between items-center px-1">
+        <div>
+          <h2 className="text-2xl font-black text-slate-800">📋 Controle de Pendências & Tarefas</h2>
+          <p className="text-slate-400 text-xs font-semibold">Organize as suas tarefas pedagógicas e burocráticas de forma limpa</p>
+        </div>
+        <button
+          onClick={() => setCurrentView('dashboard')}
+          className="text-slate-550 hover:text-slate-800 font-extrabold text-xs flex items-center gap-1 bg-slate-100 border border-slate-200 px-3 py-2 rounded-full transition animate-fadeIn"
+        >
+          <ChevronLeft className="w-4 h-4" /> Voltar
+        </button>
+      </div>
+
+      <div className="bg-white rounded-[32px] p-6 shadow-sm border border-slate-100 space-y-4">
+        <div className="flex gap-2">
+          <input
+            type="text"
+            className="flex-1 border border-slate-200 rounded-xl px-4 py-3 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-slate-950 bg-slate-50/50"
+            placeholder="Digite a sua próxima tarefa (Ex: Lançar notas do 1º ano)"
+            value={newText}
+            onChange={(e) => setNewText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }}
+          />
+          <button
+            onClick={handleAdd}
+            className="bg-slate-900 hover:bg-slate-850 text-white font-black px-6 rounded-xl transition text-xs"
+          >
+            Adicionar
+          </button>
+        </div>
+
+        <div className="divide-y divide-slate-50 pt-2">
+          {tarefas.length === 0 ? (
+            <p className="text-center py-8 text-xs text-slate-450 italic font-bold">Excelente! Nenhuma tarefa pendente para hoje.</p>
+          ) : (
+            tarefas.map(t => (
+              <div key={t.id} className="flex items-center justify-between py-3">
+                <div className="flex items-center space-x-3 pr-4 truncate">
+                  <input
+                    type="checkbox"
+                    className="rounded border-slate-300 text-slate-900 h-4 w-4"
+                    checked={t.concluida}
+                    onChange={() => handleToggle(t.id)}
+                  />
+                  <span className={`text-xs font-bold leading-relaxed truncate ${t.concluida ? 'line-through text-slate-400 font-medium' : 'text-slate-700'}`}>
+                    {t.texto}
+                  </span>
+                </div>
+                <button onClick={() => handleDelete(t.id)} className="p-1.5 hover:bg-rose-50 rounded-xl text-slate-300 hover:text-red-500 transition">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: COMPRAS VIEW (CARDS MAIS COMPACTOS NO MURAL)
+// ==========================================
+function ComprasView({
+  compras, setCompras, activeCompraCategory, setActiveCompraCategory,
+  layoutMode, setLayoutMode, showToast, setCurrentView
+}) {
+  const [newItemText, setNewItemText] = useState('');
+
+  const handleAdd = () => {
+    if (!newItemText.trim()) return;
+    const currentList = compras[activeCompraCategory] || [];
+    const item = {
+      id: crypto.randomUUID(),
+      texto: newItemText,
+      concluida: false
+    };
+    setCompras({ ...compras, [activeCompraCategory]: [...currentList, item] });
+    setNewItemText('');
+    showToast("Item adicionado à lista de compras!");
+  };
+
+  const handleToggle = (category, id) => {
+    const list = compras[category].map(item => item.id === id ? { ...item, concluida: !item.concluida } : item);
+    setCompras({ ...compras, [category]: list });
+  };
+
+  const handleDelete = (category, id) => {
+    const list = compras[category].filter(item => item.id !== id);
+    setCompras({ ...compras, [category]: list });
+    showToast("Item eliminado.");
+  };
+
+  const categories = ['Supermercado', 'Crianças', 'Rita/Daniel', 'Casa', 'Escola', 'Outros'];
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-6 animate-fadeIn py-2">
+      <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 px-1">
+        <div>
+          <h2 className="text-2xl font-black text-slate-800 flex items-center gap-2">
+            🛒 Mural & Listas de Compras
+          </h2>
+          <p className="text-slate-400 text-xs font-semibold">Organize e separe materiais da escola, suprimentos para casa e lazer</p>
+        </div>
+        <div className="flex bg-slate-100 p-1.5 rounded-full self-start shrink-0">
+          <button
+            onClick={() => setLayoutMode('categoria')}
+            className={`px-4 py-1.5 text-xs font-black rounded-full transition ${layoutMode === 'categoria' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}
+          >
+            Filtro Categoria
+          </button>
+          <button
+            onClick={() => setLayoutMode('mural')}
+            className={`px-4 py-1.5 text-xs font-black rounded-full transition ${layoutMode === 'mural' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}
+          >
+            Ver Quadro Completo
+          </button>
+        </div>
+      </div>
+
+      {layoutMode === 'categoria' ? (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+          {/* Categorias Selector (Esquerda) */}
+          <div className="md:col-span-4 bg-white rounded-[32px] p-5 border border-slate-100 space-y-2.5 shadow-sm">
+            <h4 className="font-black text-[10px] text-slate-450 uppercase tracking-wider pl-1 mb-1">Listas Ativas</h4>
+            {categories.map(cat => (
+              <button
+                key={cat}
+                onClick={() => setActiveCompraCategory(cat)}
+                className={`w-full text-left px-4 py-3 rounded-2xl font-extrabold text-xs transition uppercase tracking-wider border ${
+                  cat === activeCompraCategory
+                    ? 'bg-orange-50 border-orange-300 text-orange-800 shadow-sm'
+                    : 'bg-white border-slate-150 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          {/* Itens da Categoria (Direita) */}
+          <div className="md:col-span-8 bg-white rounded-[32px] p-6 border border-slate-100 space-y-4 shadow-sm h-fit">
+            <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400">
+              Lista: <span className="text-orange-600 uppercase font-black">{activeCompraCategory}</span>
+            </h3>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                className="flex-1 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-orange-500 bg-slate-50/50"
+                placeholder={`Inserir algo na lista de ${activeCompraCategory}...`}
+                value={newItemText}
+                onChange={(e) => setNewItemText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }}
+              />
+              <button
+                onClick={handleAdd}
+                className="bg-orange-500 hover:bg-orange-600 text-white font-black px-5 rounded-xl transition text-xs"
+              >
+                Adicionar
+              </button>
+            </div>
+
+            <div className="divide-y divide-slate-50">
+              {(!compras[activeCompraCategory] || compras[activeCompraCategory].length === 0) ? (
+                <p className="text-[11px] text-slate-400 italic py-6 text-center">Nenhum item adicionado a esta lista de compras.</p>
+              ) : (
+                compras[activeCompraCategory].map(item => (
+                  <div key={item.id} className="flex items-center justify-between py-2.5">
+                    <div className="flex items-center space-x-3 pr-2 truncate">
+                      <input
+                        type="checkbox"
+                        className="rounded border-slate-300 text-orange-600 focus:ring-orange-500 h-4 w-4"
+                        checked={item.concluida}
+                        onChange={() => handleToggle(activeCompraCategory, item.id)}
+                      />
+                      <span className={`text-xs font-bold truncate ${item.concluida ? 'line-through text-slate-400 font-medium' : 'text-slate-700'}`}>
+                        {item.texto}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => handleDelete(activeCompraCategory, item.id)}
+                      className="p-1 hover:bg-rose-50 rounded-lg text-slate-300 hover:text-red-500 transition"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* MURAL COMPLETO EM GRID DE LISTAS (CARDS MAIS COMPACTOS - h-[230px]) */
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {categories.map(cat => {
+            const list = compras[cat] || [];
+            return (
+              <div key={cat} className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex flex-col justify-between h-[230px]">
+                <div className="space-y-2 overflow-hidden">
+                  <h4 className="font-black text-xs text-orange-600 uppercase tracking-widest border-b border-slate-50 pb-1.5">{cat}</h4>
+                  <div className="space-y-1.5 overflow-y-auto max-h-[110px] pr-1">
+                    {list.length === 0 ? (
+                      <p className="text-[10px] text-slate-400 italic">Lista vazia.</p>
+                    ) : (
+                      list.map(item => (
+                        <div key={item.id} className="flex items-center space-x-2.5 py-1 text-xs font-semibold truncate text-slate-700">
+                          <input
+                            type="checkbox"
+                            className="rounded border-slate-300 text-orange-600 focus:ring-orange-500 h-3.5 w-3.5"
+                            checked={item.concluida}
+                            onChange={() => handleToggle(cat, item.id)}
+                          />
+                          <span className={`truncate ${item.concluida ? 'line-through text-slate-400 font-medium' : ''}`}>{item.texto}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => { setActiveCompraCategory(cat); setLayoutMode('categoria'); }}
+                  className="w-full text-center py-1.5 bg-slate-50 hover:bg-slate-100/80 rounded-xl text-[9px] font-black text-slate-500 tracking-wider uppercase mt-1 transition"
+                >
+                  Editar Completo
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==========================================
+// SUB-COMPONENTE: REPERTÓRIO & RESENHAS
+// ==========================================
+function ResenhasView({ resenhas, setResenhas, showToast, setCurrentView }) {
+  const [activeSection, setActiveSection] = useState('leituras');
+
+  // FORM ESTADOS
+  const [leituraForm, setLeituraForm] = useState({
+    titulo: '', autor: '', formato: 'Livro físico', fonte: '', nota: '10',
+    anoPublicacao: '', bgLeitura: '2026', protagonistas: '', temaGeral: '',
+    enredo: '', opiniao: '', paralelos: '', ultimaFrase: ''
+  });
+
+  const [newAuthorName, setNewAuthorName] = useState('');
+  const [newObraInput, setNewObraInput] = useState({});
+
+  const [assistidoForm, setAssistidoForm] = useState({
+    titulo: '', enredo: '', avaliacao: '10', consideracoes: ''
+  });
+
+  const [newQueroAssistirTitulo, setNewQueroAssistirTitulo] = useState('');
+
+  // 1. LEITURA HANDLERS
+  const handleSaveLeitura = () => {
+    if (!leituraForm.titulo.trim() || !leituraForm.autor.trim()) {
+      showToast("Título e Autor são obrigatórios para registar!");
+      return;
+    }
+    const item = { ...leituraForm, id: crypto.randomUUID() };
+    setResenhas(prev => ({
+      ...prev,
+      leituras: [item, ...prev.leituras]
+    }));
+    setLeituraForm({
+      titulo: '', autor: '', formato: 'Livro físico', fonte: '', nota: '10',
+      anoPublicacao: '', bgLeitura: '2026', protagonistas: '', temaGeral: '',
+      enredo: '', opiniao: '', paralelos: '', ultimaFrase: ''
+    });
+    showToast("Livro registado no repertório cultural!");
+  };
+
+  const handleDeleteLeitura = (id) => {
+    setResenhas(prev => ({
+      ...prev,
+      leituras: prev.leituras.filter(l => l.id !== id)
+    }));
+    showToast("Leitura eliminada.");
+  };
+
+  // 2. AUTOR HANDLERS
+  const handleAddAuthor = () => {
+    if (!newAuthorName.trim()) return;
+    const item = {
+      id: crypto.randomUUID(),
+      nome: newAuthorName,
+      obras: []
+    };
+    setResenhas(prev => ({
+      ...prev,
+      autores: [item, ...prev.autores]
+    }));
+    setNewAuthorName('');
+    showToast("Autor inserido!");
+  };
+
+  const handleDeleteAuthor = (id) => {
+    setResenhas(prev => ({
+      ...prev,
+      autores: prev.autores.filter(a => a.id !== id)
+    }));
+    showToast("Autor removido.");
+  };
+
+  const handleAddObraToAuthor = (authorId) => {
+    const obraText = newObraInput[authorId];
+    if (!obraText || !obraText.trim()) return;
+
+    setResenhas(prev => ({
+      ...prev,
+      autores: prev.autores.map(author => {
+        if (author.id === authorId) {
+          return { ...author, obras: [...author.obras, obraText.trim()] };
+        }
+        return author;
+      })
+    }));
+    setNewObraInput(prev => ({ ...prev, [authorId]: '' }));
+    showToast("Obra vinculada!");
+  };
+
+  const handleRemoveObraFromAuthor = (authorId, obraIdx) => {
+    setResenhas(prev => ({
+      ...prev,
+      autores: prev.autores.map(author => {
+        if (author.id === authorId) {
+          const updated = [...author.obras];
+          updated.splice(obraIdx, 1);
+          return { ...author, obras: updated };
+        }
+        return author;
+      })
+    }));
+    showToast("Obra removida.");
+  };
+
+  // 3. ASSISTIDO HANDLERS
+  const handleSaveAssistido = () => {
+    if (!assistidoForm.titulo.trim()) return;
+    const item = { ...assistidoForm, id: crypto.randomUUID() };
+    setResenhas(prev => ({
+      ...prev,
+      assistidos: [item, ...prev.assistidos]
+    }));
+    setAssistidoForm({ titulo: '', enredo: '', avaliacao: '10', consideracoes: '' });
+    showToast("Conteúdo assistido registado!");
+  };
+
+  const handleDeleteAssistido = (id) => {
+    setResenhas(prev => ({
+      ...prev,
+      assistidos: prev.assistidos.filter(a => a.id !== id)
+    }));
+    showToast("Item removido do repertório.");
+  };
+
+  // 4. DESEJOS / QUERO ASSISTIR
+  const handleSaveQueroAssistir = () => {
+    if (!newQueroAssistirTitulo.trim()) return;
+    const item = {
+      id: crypto.randomUUID(),
+      titulo: newQueroAssistirTitulo,
+      concluida: false
+    };
+    setResenhas(prev => ({
+      ...prev,
+      queroAssistir: [...prev.queroAssistir, item]
+    }));
+    setNewQueroAssistirTitulo('');
+    showToast("Adicionado à sua lista de desejos!");
+  };
+
+  const handleToggleQueroAssistir = (id) => {
+    setResenhas(prev => ({
+      ...prev,
+      queroAssistir: prev.queroAssistir.map(q => q.id === id ? { ...q, concluida: !q.concluida } : q)
+    }));
+  };
+
+  const handleDeleteQueroAssistir = (id) => {
+    setResenhas(prev => ({
+      ...prev,
+      queroAssistir: prev.queroAssistir.filter(q => q.id !== id)
+    }));
+    showToast("Removido.");
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-6 animate-fadeIn py-2">
+      <div className="flex justify-between items-center px-1">
+        <div>
+          <h2 className="text-2xl font-black text-slate-800">📚 Repertório Cultural & Bagagem Letiva</h2>
+          <p className="text-slate-400 text-xs font-semibold">Organize resenhas, catalogue autores inspiradores e guarde documentários</p>
+        </div>
+        <button
+          onClick={() => setCurrentView('dashboard')}
+          className="text-slate-505 hover:text-slate-800 font-extrabold text-xs flex items-center gap-1 bg-slate-100 border border-slate-200 px-3 py-2 rounded-full transition"
+        >
+          <ChevronLeft className="w-4 h-4" /> Voltar
+        </button>
+      </div>
+
+      {/* Sub-Navegação de Seções */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 bg-slate-100 p-1 rounded-2xl">
+        <button onClick={() => setActiveSection('leituras')} className={`py-2.5 text-center text-xs font-black rounded-xl transition ${activeSection === 'leituras' ? 'bg-white text-slate-850 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>📖 Leituras</button>
+        <button onClick={() => setActiveSection('autores')} className={`py-2.5 text-center text-xs font-black rounded-xl transition ${activeSection === 'autores' ? 'bg-white text-slate-850 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>✍️ Autores</button>
+        <button onClick={() => setActiveSection('assistidos')} className={`py-2.5 text-center text-xs font-black rounded-xl transition ${activeSection === 'assistidos' ? 'bg-white text-slate-850 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>🎬 Filmes Assistidos</button>
+        <button onClick={() => setActiveSection('queroAssistir')} className={`py-2.5 text-center text-xs font-black rounded-xl transition ${activeSection === 'queroAssistir' ? 'bg-white text-slate-850 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>🍿 Desejos</button>
+      </div>
+
+      {/* SEÇÃO 1: LEITURAS */}
+      {activeSection === 'leituras' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Formulário (Esquerda) */}
+          <div className="lg:col-span-5 bg-white rounded-[32px] p-5 border border-slate-100 shadow-sm space-y-4 max-h-[85vh] overflow-y-auto">
+            <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400">Resenhar Obra</h3>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Título do Livro</label>
+                  <input type="text" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold" placeholder="Dom Casmurro" value={leituraForm.titulo} onChange={(e) => setLeituraForm({ ...leituraForm, titulo: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Autor</label>
+                  <input type="text" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold" placeholder="Machado de Assis" value={leituraForm.autor} onChange={(e) => setLeituraForm({ ...leituraForm, autor: e.target.value })} />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Nota (1 a 10)</label>
+                  <input type="text" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-center" value={leituraForm.nota} onChange={(e) => setLeituraForm({ ...leituraForm, nota: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Ano Escrita</label>
+                  <input type="text" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-center" placeholder="1899" value={leituraForm.anoPublicacao} onChange={(e) => setLeituraForm({ ...leituraForm, anoPublicacao: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Ano Leitura</label>
+                  <input type="text" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-center" value={leituraForm.bgLeitura} onChange={(e) => setLeituraForm({ ...leituraForm, bgLeitura: e.target.value })} />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Protagonistas</label>
+                <input type="text" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold" placeholder="Bentinho, Capitu, Escobar" value={leituraForm.protagonistas} onChange={(e) => setLeituraForm({ ...leituraForm, protagonistas: e.target.value })} />
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Enredo Sintetizado</label>
+                <input type="text" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold" placeholder="A dúvida existencial sobre a traição..." value={leituraForm.enredo} onChange={(e) => setLeituraForm({ ...leituraForm, enredo: e.target.value })} />
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">A Minha Opinião Crítica</label>
+                <textarea className="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-semibold focus:outline-none" rows="3" placeholder="O que achou da obra e sua linguagem..." value={leituraForm.opiniao} onChange={(e) => setLeituraForm({ ...leituraForm, opiniao: e.target.value })} />
+              </div>
+              <button onClick={handleSaveLeitura} className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 rounded-xl text-xs transition">
+                Arquivar Leitura Concluída
+              </button>
+            </div>
+          </div>
+
+          {/* Catalogadas (Direita) */}
+          <div className="lg:col-span-7 space-y-4 max-h-[85vh] overflow-y-auto pr-1">
+            <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400 pl-1">Leituras Concluídas ({resenhas.leituras.length})</h3>
+            {resenhas.leituras.map(book => (
+              <div key={book.id} className="bg-white rounded-[32px] p-5 border border-slate-100 shadow-sm relative space-y-3">
+                <button onClick={() => handleDeleteLeitura(book.id)} className="absolute top-4 right-4 text-slate-300 hover:text-red-500 transition">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-indigo-600 bg-indigo-50 font-black px-2.5 py-1 rounded-full">{book.nota}/10★</span>
+                    <span className="text-[9px] text-slate-400 font-bold">Lido em {book.bgLeitura}</span>
+                  </div>
+                  <h4 className="font-black text-slate-800 text-sm leading-tight">{book.titulo}</h4>
+                  <span className="text-[10px] text-slate-400 font-extrabold">{book.autor} ({book.anoPublicacao})</span>
+                </div>
+                {book.protagonistas && <p className="text-[10px] text-slate-500 font-semibold">👥 Protagonistas: {book.protagonistas}</p>}
+                {book.enredo && <p className="text-[11px] text-slate-650 font-semibold italic">"{book.enredo}"</p>}
+                {book.opiniao && (
+                  <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100/60 text-[11px] text-slate-600 font-semibold">
+                    <span className="font-black text-slate-800">Crítica:</span> {book.opiniao}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* SEÇÃO 2: AUTORES */}
+      {activeSection === 'autores' && (
+        <div className="space-y-6">
+          <div className="bg-white rounded-[32px] p-5 shadow-sm border border-slate-100 space-y-4 max-w-xl mx-auto">
+            <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400">Registar Novo Autor Inspirador</h3>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                className="flex-1 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold"
+                placeholder="Ex: Guimarães Rosa"
+                value={newAuthorName}
+                onChange={(e) => setNewAuthorName(e.target.value)}
+              />
+              <button onClick={handleAddAuthor} className="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs px-5 rounded-xl transition">
+                Adicionar
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {resenhas.autores.map(author => (
+              <div key={author.id} className="bg-white rounded-[32px] p-5 border border-slate-100 shadow-sm flex flex-col justify-between h-[250px]">
+                <div className="space-y-3 overflow-hidden">
+                  <div className="flex justify-between items-center border-b border-slate-50 pb-2">
+                    <h4 className="font-black text-xs text-slate-800">{author.nome}</h4>
+                    <button onClick={() => handleDeleteAuthor(author.id)} className="text-slate-300 hover:text-red-500 transition">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="space-y-1.5 overflow-y-auto max-h-[120px] pr-1">
+                    {author.obras.length === 0 ? (
+                      <p className="text-[10px] text-slate-400 italic">Nenhuma obra vinculada.</p>
+                    ) : (
+                      author.obras.map((obra, idx) => (
+                        <div key={idx} className="flex justify-between items-center text-xs font-bold text-slate-650 bg-slate-50 px-3 py-1.5 rounded-xl">
+                          <span className="truncate">{obra}</span>
+                          <button onClick={() => handleRemoveObraFromAuthor(author.id, idx)} className="text-slate-300 hover:text-red-500 transition">
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="border-t border-slate-50 pt-3 flex gap-1.5">
+                  <input
+                    type="text"
+                    className="flex-1 border border-slate-200 rounded-xl px-3 py-1.5 text-[10px] font-bold"
+                    placeholder="Anexar Obra de Sucesso..."
+                    value={newObraInput[author.id] || ''}
+                    onChange={(e) => setNewObraInput({ ...newObraInput, [author.id]: e.target.value })}
+                  />
+                  <button onClick={() => handleAddObraToAuthor(author.id)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-[10px] px-3.5 rounded-xl transition">
+                    Vincular
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* SEÇÃO 3: FILMES ASSISTIDOS */}
+      {activeSection === 'assistidos' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-5 bg-white rounded-[32px] p-5 shadow-sm border border-slate-100 space-y-4">
+            <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400">Registar Assistido</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Título do Filme / Documentário</label>
+                <input type="text" className="w-full border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-bold" placeholder="O Começo da Vida" value={assistidoForm.titulo} onChange={(e) => setAssistidoForm({ ...assistidoForm, titulo: e.target.value })} />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Nota</label>
+                  <select className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold bg-white text-slate-700" value={assistidoForm.avaliacao} onChange={(e) => setAssistidoForm({ ...assistidoForm, avaliacao: e.target.value })}>
+                    <option value="10">⭐⭐⭐⭐⭐ (10/10)</option>
+                    <option value="8">⭐⭐⭐⭐ (8/10)</option>
+                    <option value="6">⭐⭐⭐ (6/10)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Enredo</label>
+                  <input type="text" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold" placeholder="Filme sobre mentores..." value={assistidoForm.enredo} onChange={(e) => setAssistidoForm({ ...assistidoForm, enredo: e.target.value })} />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] text-slate-400 font-bold uppercase mb-1">Considerações Didáticas / Notas do Professor</label>
+                <textarea className="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-semibold focus:outline-none animate-fadeIn" rows="4" placeholder="Como este conteúdo pode enriquecer as suas aulas de Português ou debates de turma?" value={assistidoForm.consideracoes} onChange={(e) => setAssistidoForm({ ...assistidoForm, consideracoes: e.target.value })} />
+              </div>
+              <button onClick={handleSaveAssistido} className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 rounded-xl text-xs transition">
+                Gravar no Repertório
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 space-y-4 max-h-[85vh] overflow-y-auto pr-1">
+            <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400 pl-1">Filmes Catalogados ({resenhas.assistidos.length})</h3>
+            {resenhas.assistidos.map(item => (
+              <div key={item.id} className="bg-white rounded-[32px] p-5 border border-slate-100 shadow-sm relative space-y-2">
+                <button onClick={() => handleDeleteAssistido(item.id)} className="absolute top-4 right-4 text-slate-300 hover:text-red-500 transition">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+                <div className="space-y-0.5">
+                  <span className="text-[9px] text-indigo-600 font-black uppercase tracking-wider">Avaliação {item.avaliacao}/10</span>
+                  <h4 className="font-extrabold text-slate-800 text-sm leading-tight">{item.titulo}</h4>
+                </div>
+                {item.enredo && <p className="text-[11px] text-slate-500 font-semibold italic">"{item.enredo}"</p>}
+                {item.consideracoes && (
+                  <p className="text-[11px] text-slate-650 leading-relaxed font-semibold bg-slate-50/50 p-3 rounded-2xl border border-slate-100/40">
+                    <span className="font-black text-slate-800">Nota Didática:</span> {item.consideracoes}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* SEÇÃO 4: LISTA DE DESEJOS */}
+      {activeSection === 'queroAssistir' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+          {/* Adicionar */}
+          <div className="bg-white rounded-[32px] p-6 shadow-sm border border-slate-100 space-y-4 h-fit">
+            <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400">Inserir Desejo Cultural</h3>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                className="flex-1 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-semibold"
+                placeholder="Ex: Documentário Dilema das Redes..."
+                value={newQueroAssistirTitulo}
+                onChange={(e) => setNewQueroAssistirTitulo(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleSaveQueroAssistir(); }}
+              />
+              <button onClick={handleSaveQueroAssistir} className="bg-slate-900 hover:bg-slate-800 text-white font-black text-xs px-5 rounded-xl transition shadow">
+                Adicionar
+              </button>
+            </div>
+          </div>
+
+          {/* Listagem */}
+          <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm space-y-4">
+            <h3 className="font-black text-slate-800 text-xs uppercase tracking-wider text-slate-400 pl-1 font-sans">Documentários & Filmes para Assistir ({resenhas.queroAssistir.length})</h3>
+            <div className="divide-y divide-slate-50">
+              {resenhas.queroAssistir.length === 0 ? (
+                <p className="text-slate-400 text-xs italic py-6 text-center">Nenhum desejo listado.</p>
+              ) : (
+                resenhas.queroAssistir.map(item => (
+                  <div key={item.id} className="flex items-center justify-between py-2.5">
+                    <div className="flex items-center space-x-3 pr-2 truncate">
+                      <input
+                        type="checkbox"
+                        className="rounded border-slate-300 text-slate-900 h-4 w-4"
+                        checked={item.concluida}
+                        onChange={() => handleToggleQueroAssistir(item.id)}
+                      />
+                      <span className={`text-xs font-bold truncate ${item.concluida ? 'line-through text-slate-400 font-medium' : 'text-slate-700'}`}>
+                        {item.titulo}
+                      </span>
+                    </div>
+                    <button onClick={() => handleDeleteQueroAssistir(item.id)} className="p-1 hover:bg-rose-50 rounded-lg text-slate-300 hover:text-red-500 transition">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
